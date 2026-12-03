@@ -92,3 +92,8 @@ E2E pitfalls that look like regressions but are not:
 - `README.md` is the entry point; `docs/FEATURES_AND_OPTIONS_KO.md` describes every screen, option and shortcut as the app has it now. A change to UI labels, defaults, ranges, shortcuts or saved formats updates that guide in the same change; describe only what the app does today (no notes on removed features or past versions).
 - The MCP tools are described in `docs/AGENT_MCP_GUIDE_KO.md` (people) and in the tool descriptions in `crates/el-mcp` (agents, English).
 - Plans, audits and one-off measurement reports do not go in `docs/` once the work is done; keep numbers in `docs/migration/BENCH.md` and decisions in the commit or PR.
+
+## Skills 유지 규칙
+- 이 툴의 Skill 원본은 `skills/`에 있다. 다른 곳에 사본을 만들지 않는다.
+- CLI·API·MCP 인터페이스나 동작을 바꾸면 같은 커밋에서 관련 `skills/*/SKILL.md`와 `metadata.tool-version`을 갱신한다.
+- 에이전트 실행 중 실패 사례가 나오면 해당 Skill의 "흔한 실패와 대응"과 `evals/scenarios.md`에 추가한다.

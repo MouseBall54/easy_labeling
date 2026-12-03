@@ -9,7 +9,7 @@ description: >
 
 # Agent bridge (MCP)
 
-User guide: `docs/AGENT_MCP_GUIDE_KO.md`. Plan, decisions (D1-D9) and per-stage results: `docs/AGENT_MCP_PLAN_KO.md`. The skill agents install to use the tools: `docs/agent-skills/easy-labeling-mcp/` (`SKILL.md` recipes, `MEASUREMENTS.md` numbers); a tool change that alters a recipe, a default or a measured number updates it in the same change.
+User guide: `docs/AGENT_MCP_GUIDE_KO.md`. Plan, decisions (D1-D9) and per-stage results: `docs/AGENT_MCP_PLAN_KO.md`. The skills agents install to use the tools: `skills/` (one `easylabel-*` folder per task, index in `skills/README.md`, measured numbers in their `references/measurements.md`); a tool change that alters a recipe, a default or a measured number updates them in the same change (AGENTS.md "Skills 유지 규칙").
 
 ## Path of one call
 
