@@ -37,7 +37,7 @@ Easy Labeling은 SEM/TEM 같은 이미지에 라벨을 다는 **로컬 이미지
 - Claude Code 등록: `claude mcp add easy-labeling -- "%LOCALAPPDATA%\Easy Labeling\easy-labeling-mcp.exe"`
 - 앱 왼쪽 레일의 **MCP** 버튼: 연결 상태, 에이전트 앱별 등록 내용 복사, 권한, Live view(에이전트가 만드는 박스·영역을 하나씩 보기), 활동 기록
 - 연결 방법, 도구 44개, 안전 장치: [docs/AGENT_MCP_GUIDE_KO.md](docs/AGENT_MCP_GUIDE_KO.md)
-- 에이전트용 스킬(사용법과 측정으로 확인한 방법, 영어): [docs/agent-skills/easy-labeling-mcp](docs/agent-skills/easy-labeling-mcp/), 설치 방법은 안내서 1.1
+- 에이전트용 스킬(작업별 사용 절차와 측정으로 확인한 방법): [skills/](skills/), 설치 방법은 안내서 1.1
 
 ## 데이터 형식
 

@@ -57,23 +57,23 @@ claude mcp add easy-labeling -- "%LOCALAPPDATA%\Easy Labeling\easy-labeling-mcp.
 
 ### 1.1 에이전트 스킬 설치 (권장)
 
-MCP 연결만으로도 도구는 쓸 수 있지만, 어떤 순서로 쓰면 정확하고 빠른지(측정으로 확인한 방법)를 에이전트에게 알려 주는 스킬을 함께 두면 결과가 좋아집니다. 스킬은 저장소의 [`docs/agent-skills/easy-labeling-mcp/`](agent-skills/easy-labeling-mcp/) 폴더입니다(`SKILL.md`와 근거 수치 `MEASUREMENTS.md`, 에이전트가 읽도록 영어). 저장소가 없으면 GitHub의 `MouseBall54/easy_labeling` 저장소에서 이 폴더를 내려받습니다.
+MCP 연결만으로도 도구는 쓸 수 있지만, 어떤 순서로 쓰면 정확하고 빠른지(측정으로 확인한 방법)를 에이전트에게 알려 주는 스킬을 함께 두면 결과가 좋아집니다. 스킬은 저장소의 [`skills/`](../skills/) 폴더에 작업별로 하나씩 있습니다(박스 라벨링, Refine·검수, 폴더 전체 변경, 템플릿 프리셋, 마스크, 라벨 점검. 목록은 [`skills/README.md`](../skills/README.md)). 각 폴더의 `SKILL.md`가 스킬 하나입니다. 저장소가 없으면 GitHub의 `MouseBall54/easy_labeling` 저장소에서 `skills/` 폴더를 내려받습니다.
 
 | 에이전트 앱 | 설치 방법 |
 |---|---|
-| Claude Code | 폴더를 통째로 `%USERPROFILE%\.claude\skills\easy-labeling-mcp\`에 복사합니다(모든 프로젝트에서 사용). 한 프로젝트에서만 쓰려면 그 프로젝트의 `.claude\skills\easy-labeling-mcp\`에 둡니다. Claude Code를 다시 시작하면 Easy Labeling 작업을 시킬 때 스킬을 스스로 불러옵니다. |
-| Claude Desktop, claude.ai | `easy-labeling-mcp` 폴더를 zip으로 묶어 Settings > Capabilities의 Skills에서 업로드합니다(스킬 기능이 켜진 계정). |
-| Codex CLI | 폴더를 `%USERPROFILE%\.codex\skills\easy-labeling-mcp\`에 복사합니다(스킬을 지원하는 버전). |
-| 그 밖의 클라이언트 | 스킬을 지원하지 않으면 `SKILL.md`의 본문을 그 앱의 지침 칸(시스템 프롬프트, 규칙 파일, `AGENTS.md` 등)에 붙여 넣습니다. |
+| Claude Code | `skills/` 안의 `easylabel-*` 폴더들을 `%USERPROFILE%\.claude\skills\`에 복사합니다(모든 프로젝트에서 사용). 한 프로젝트에서만 쓰려면 그 프로젝트의 `.claude\skills\`에 둡니다. Claude Code를 다시 시작하면 Easy Labeling 작업을 시킬 때 맞는 스킬을 스스로 불러옵니다. |
+| Claude Desktop, claude.ai | `easylabel-*` 폴더를 하나씩 zip으로 묶어 Settings > Capabilities의 Skills에서 업로드합니다(스킬 기능이 켜진 계정). |
+| Codex CLI | `easylabel-*` 폴더들을 `%USERPROFILE%\.codex\skills\`에 복사합니다(스킬을 지원하는 버전). |
+| 그 밖의 클라이언트 | 스킬을 지원하지 않으면 필요한 `SKILL.md`의 본문을 그 앱의 지침 칸(시스템 프롬프트, 규칙 파일, `AGENTS.md` 등)에 붙여 넣습니다. |
 
 PowerShell로 Claude Code에 설치하는 예(저장소를 받아 둔 경우):
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-Copy-Item -Recurse -Force "<저장소>\docs\agent-skills\easy-labeling-mcp" "$env:USERPROFILE\.claude\skills\"
+Get-ChildItem "<저장소>\skills" -Directory -Filter "easylabel-*" | Copy-Item -Recurse -Force -Destination "$env:USERPROFILE\.claude\skills\"
 ```
 
-앱을 업데이트해 도구가 바뀌면 스킬도 같은 버전의 폴더로 다시 복사합니다.
+앱을 업데이트해 도구가 바뀌면 스킬도 같은 버전의 폴더로 다시 복사합니다. 예전 `easy-labeling-mcp` 스킬을 설치해 두었다면 지웁니다.
 
 ### 1.2 창 여러 개에 에이전트 따로 붙이기 (채널)
 
