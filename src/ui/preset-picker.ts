@@ -242,13 +242,13 @@ function attachPresetPicker(select: HTMLSelectElement, key: ProfilePresetKind, d
     list.className = "preset-picker-list";
     list.setAttribute("role", "tree");
     menu.append(search, list);
-    // Desktop: the profile folder can be organised (move presets, folders, where new ones are saved).
+    // Desktop: the Preset Library organises the profile folder (folders, rename, delete, trash, where new ones are saved).
     if (typeof (windowRef as { getEasyLabelingProfileDirectory?: unknown }).getEasyLabelingProfileDirectory === "function") {
       const manage = documentRef.createElement("button");
       manage.type = "button";
       manage.className = "btn btn-sm btn-link preset-picker-manage";
-      manage.innerHTML = `<i class="bi bi-folder2" aria-hidden="true"></i> Manage folders…`;
-      manage.title = "Move presets between folders, create folders and choose where new presets are saved";
+      manage.innerHTML = `<i class="bi bi-collection" aria-hidden="true"></i> Manage presets…`;
+      manage.title = "Preset Library: folders, rename, duplicate, delete and restore presets, where new ones are saved";
       manage.addEventListener("click", () => {
         close();
         // Loaded on first use, like the Refine Lab.
