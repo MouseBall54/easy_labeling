@@ -209,6 +209,15 @@ function bootstrapBrowserRuntime(): void {
   runtimeUiManager.setDirectoryPickerSupport(typeof window.showDirectoryPicker === "function");
   runtimeUiManager.setupSplitters();
 
+  // Desktop app: the Preset Library over the profile folders (loaded on first use, like the Refine Lab).
+  const presetLibraryButton = document.getElementById("presetLibraryBtn");
+  if (presetLibraryButton && typeof (window as { getEasyLabelingProfileDirectory?: unknown }).getEasyLabelingProfileDirectory === "function") {
+    presetLibraryButton.hidden = false;
+    presetLibraryButton.addEventListener("click", () => {
+      void import("./ui/preset-manager.js").then(({ openPresetManager }) => openPresetManager(document, window));
+    });
+  }
+
   // Desktop app: AI agents call in through easy-labeling-mcp.exe (src-tauri/src/agent.rs evals these).
   const agentBridge = window.easyLabelingAgentBridge;
   if (agentBridge) {

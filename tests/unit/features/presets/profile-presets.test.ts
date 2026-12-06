@@ -144,6 +144,59 @@ describe("profile preset folders", () => {
     await expect(presets.removeFolder("TEM")).resolves.toBe(0);
   });
 
+  it("renames and duplicates preset files in place, keeping their extension and refusing taken names", async () => {
+    const folder = memoryFolder("Refine Presets", { "fine.json": "F", "other.json": "O" });
+    const presets = (await openProfilePresetFolder(desktop({ refine: folder }).windowRef, "refine"))!;
+    await presets.save("deep", "D", "SEM/deep.json");
+
+    await expect(presets.rename("fine.json", " Fine: v2.json ")).resolves.toBe("Fine- v2.json");
+    expect(folder.files).toEqual({ "Fine- v2.json": "F", "other.json": "O" });
+    await expect(presets.rename("Fine- v2.json", "other")).rejects.toThrow('"other.json" already exists in the top folder');
+    await expect(presets.rename("Fine- v2.json", " .. ")).rejects.toThrow("Enter a name");
+    await expect(presets.rename("SEM/deep.json", "deeper")).resolves.toBe("SEM/deeper.json");
+
+    await expect(presets.duplicate("other.json")).resolves.toBe("other copy.json");
+    await expect(presets.duplicate("other.json")).resolves.toBe("other copy 2.json");
+    await expect(presets.duplicate("SEM/deeper.json")).resolves.toBe("SEM/deeper copy.json");
+    expect(folder.files["other copy 2.json"]).toBe("O");
+
+    const classFolder = memoryFolder("Class Info", { "classes.yml": "0: a" });
+    const classes = (await openProfilePresetFolder(desktop({ "class-info": classFolder }).windowRef, "class-info"))!;
+    await expect(classes.rename("classes.yml", "metal")).resolves.toBe("metal.yml");
+    await expect(classes.duplicate("metal.yml")).resolves.toBe("metal copy.yml");
+  });
+
+  it("deletes preset files into the trash, lists, restores and purges them", async () => {
+    const folder = memoryFolder("Layouts", { "a.json": "A", "b.json": "B" });
+    const presets = (await openProfilePresetFolder(desktop({ layout: folder }).windowRef, "layout"))!;
+    await presets.save("deep", "D", "SEM/deep.json");
+
+    await expect(presets.trash(["a.json", "SEM/deep.json", "gone.json", "a.json"])).resolves.toBe(2);
+    expect((await presets.list()).map((file) => file.fileName)).toEqual(["b.json"]);
+    const entries = await presets.trashEntries();
+    expect(entries.map((entry) => entry.fileName).sort()).toEqual(["SEM/deep.json", "a.json"]);
+    expect(entries[0]!.deletedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    // remove (the panels' delete buttons) goes to the trash too.
+    await presets.remove("b.json");
+    await presets.remove("b.json");
+    expect(await presets.list()).toEqual([]);
+    expect(await presets.trashEntries()).toHaveLength(3);
+
+    const deep = entries.find((entry) => entry.fileName === "SEM/deep.json")!;
+    await expect(presets.restore(deep.trashPath)).resolves.toBe("SEM/deep.json");
+    // A file back at the old path keeps the restored one apart.
+    folder.files["a.json"] = "new A";
+    const a = entries.find((entry) => entry.fileName === "a.json")!;
+    await expect(presets.restore(a.trashPath)).resolves.toBe("a (restored).json");
+    expect(folder.files["a (restored).json"]).toBe("A");
+
+    await expect(presets.purge()).resolves.toBe(1);
+    expect(await presets.trashEntries()).toEqual([]);
+    // Emptied time folders go with their last file.
+    expect(Object.keys(folder.folders[".trash"]?.folders ?? {})).toEqual([]);
+    expect((await presets.list()).map((file) => file.fileName)).toEqual(["a (restored).json", "a.json", "SEM/deep.json"]);
+  });
+
   it("manages the Class Info folder's .yaml/.yml class files", async () => {
     const folder = memoryFolder("Class Info", { "classes.yaml": "0: a", "preset.json": "{}" });
     const classes = (await openProfilePresetFolder(desktop({ "class-info": folder }).windowRef, "class-info"))!;

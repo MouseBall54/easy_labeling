@@ -145,11 +145,11 @@ JSON 설정에서는 `"args": ["--channel", "2"]`를 붙입니다. 인자 대신
 
 #### 에이전트가 저장한 프리셋은 `Agent` 폴더에
 
-에이전트가 저장한 레이아웃(`save_layout`), 템플릿 매칭 프리셋, 클래스 파일(`create_class_file`, 프로필 `Class Info` 폴더에 만들 때)은 프로필 폴더의 각 종류 아래 `Agent` 하위 폴더에 저장됩니다(예: `Documents/Easy Labeling/Layouts/Agent/`). 사람이 고른 `Save new presets in` 폴더와는 상관없습니다. 프리셋 선택 목록과 `Manage folders…` 창에서 `Agent` 폴더로 보입니다.
+에이전트가 저장한 레이아웃(`save_layout`), 템플릿 매칭 프리셋, 클래스 파일(`create_class_file`, 프로필 `Class Info` 폴더에 만들 때)은 프로필 폴더의 각 종류 아래 `Agent` 하위 폴더에 저장됩니다(예: `Documents/Easy Labeling/Layouts/Agent/`). 사람이 고른 `Save new presets in` 폴더와는 상관없습니다. 프리셋 선택 목록과 `Preset Library` 창에서 `Agent` 폴더로 보입니다.
 
 - 에이전트는 모든 프리셋을 읽고 실행하지만, 고치거나 덮어쓰는 것은 `Agent` 폴더 안의 파일뿐입니다. `list_templates`의 `agentOwned`가 그 구분입니다.
 - 사람 폴더에 같은 이름의 프리셋이 있으면 에이전트의 저장은 거절됩니다.
-- 에이전트가 만든 프리셋을 내 것으로 쓰려면 `Manage folders…`에서 다른 폴더로 옮깁니다. 그 뒤로 에이전트는 그 파일을 바꾸지 않습니다. 필요 없는 것은 `Agent` 폴더째 지우면 됩니다(에이전트에게는 파일 삭제 도구가 없습니다).
+- 에이전트가 만든 프리셋을 내 것으로 쓰려면 `Preset Library`에서 다른 폴더로 옮깁니다. 그 뒤로 에이전트는 그 파일을 바꾸지 않습니다. 필요 없는 것은 파일이나 `Agent` 폴더째 지우면 됩니다(휴지통으로 가며, 에이전트에게는 파일 삭제 도구가 없습니다).
 
 앱에서 지정한 클래스 저장 폴더에 새 YAML 파일을 만들고 선택합니다. `.yaml` 또는 `.yml`을 생략하면 `.yaml`이 붙습니다. 같은 이름이 있으면 대소문자에 관계없이 `invalid_args`가 반환되며 기존 파일은 보존됩니다. 성공 응답의 `path`는 저장 위치이고 `classFile`과 `classes`는 `get_classes`로 재확인할 수 있습니다. Detection은 클래스 ID 0부터 쓸 수 있고 Segmentation의 전경 마스크에는 양수 ID를 사용합니다.
 

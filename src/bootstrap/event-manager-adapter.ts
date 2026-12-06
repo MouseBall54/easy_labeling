@@ -271,12 +271,13 @@ export function createEventManagerAdapter(input: {
         : null;
       automationController?.bind();
       automationAgent = automationController?.agent ?? null;
-      // Presets moved in the folder manager (src/ui/preset-manager.ts): each panel rereads its presets' file names.
+      // Presets changed in the Preset Library (src/ui/preset-manager.ts): each panel rereads its presets' file names.
       input.windowRef.addEventListener?.("easy-labeling:presets-changed", (event) => {
-        const kind = (event as CustomEvent<{ kind?: string }>).detail?.kind;
+        const detail = (event as CustomEvent<{ kind?: string; moves?: Array<{ from: string; to: string }> }>).detail;
+        const kind = detail?.kind;
         if (kind === "preset" || kind === "layout") runAsync(() => automationController?.refreshLibrary() ?? Promise.resolve());
         if (kind === "preprocessing") refreshPreprocessPresetsLater?.();
-        if (kind === "class-info") runAsync(() => input.fileSystem.refreshClassFiles((event as CustomEvent<{ moved?: { from: string; to: string } }>).detail?.moved));
+        if (kind === "class-info") runAsync(() => input.fileSystem.refreshClassFiles(detail?.moves));
         if (kind === "segmentation") {
           runAsync(async () => {
             const loaded = await loadSegmentationToolPresetLibrary(await openProfilePresetFolder(input.windowRef, "segmentation"),

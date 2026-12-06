@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// The preset folder manager (desktop): a profile folder held in memory stands in for Documents/Easy Labeling, through
+// The Preset Library (desktop): a profile folder held in memory stands in for Documents/Easy Labeling, through
 // the same window functions the desktop app defines (getEasyLabelingProfileDirectory, listEasyLabelingLibraryFiles).
 const sample = JSON.parse(readFileSync("assets/sample/.easy-labeling/automation-library.json", "utf8")) as { layouts: Array<Record<string, unknown>> };
 const layout = { ...sample.layouts[0], id: "profile-grid", name: "Profile grid" };
@@ -80,35 +80,52 @@ async function installMemoryProfile(page: Page, withClassFiles = false): Promise
   }, { layoutJson: JSON.stringify(layout), withClassFiles });
 }
 
-test("preset manager moves presets between folders, creates folders and picks where new presets are saved", async ({ page }) => {
-  test.setTimeout(90_000);
-  await installMemoryProfile(page);
+const labels = (scope: Locator) => scope.locator(".preset-manager-row .preset-manager-label");
+
+async function openSample(page: Page): Promise<void> {
   await page.goto("/index.html", { waitUntil: "domcontentloaded" });
   await page.locator("#emptyLoadSampleBtn").click();
   await expect(page.locator("#loading-overlay")).toBeHidden({ timeout: 45_000 });
+}
+
+/** Types a name into the row being edited in place and commits it with Enter. */
+async function typeName(manager: Locator, name: string): Promise<void> {
+  const input = manager.locator(".preset-manager-edit");
+  await expect(input).toBeFocused();
+  await input.fill(name);
+  await input.press("Enter");
+}
+
+test("preset library moves presets between folders, creates folders and picks where new presets are saved", async ({ page }) => {
+  test.setTimeout(90_000);
+  await installMemoryProfile(page);
+  await openSample(page);
   await page.locator("#taskAutomateBtn").click();
   const profilePaths = () => page.evaluate(() => (window as unknown as { profilePaths(kind: string): string[] }).profilePaths("layout"));
   const option = page.locator('#boxLayoutSelect option[value="profile-grid"]');
   await expect(option).toHaveAttribute("data-folder", "Grid");
 
-  // The picker opens the manager.
+  // The picker opens the library on its kind.
   await page.locator("#boxLayoutSelect + .preset-picker-button").click();
   await page.locator(".preset-picker-manage").click();
   const manager = page.locator(".preset-manager");
   await expect(manager).toBeVisible();
-  await expect(manager.locator(".modal-title")).toHaveText("Layouts");
+  await expect(manager.locator(".preset-library-kind-title")).toHaveText("Layouts");
+  await expect(manager.locator(".preset-library-kind.active")).toContainText("Layouts");
   const rows = manager.locator(".preset-manager-row");
-  await expect(rows).toHaveText([" Top folder", " Grid", " grid copy"]);
+  const status = manager.locator(".preset-manager-status");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy"]);
 
-  page.once("dialog", (dialog) => void dialog.accept("SEM / Metal"));
   await manager.locator("[data-action='new-folder']").click();
-  await expect(rows).toHaveText([" Top folder", " Grid", " grid copy", " SEM", " Metal"]);
+  await typeName(manager, "SEM / Metal");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy", " SEM", " Metal"]);
 
   // Move by the Move-to bar.
   await rows.filter({ hasText: "grid copy" }).click();
+  await expect(manager.locator(".preset-library-detail")).toContainText("Grid/grid copy.json");
   await manager.locator("[data-role='move-target']").selectOption("SEM/Metal");
   await manager.locator("[data-action='move']").click();
-  await expect(manager.locator(".preset-manager-status")).toHaveText("Moved grid copy.json to SEM/Metal.");
+  await expect(status).toHaveText("Moved grid copy.json to SEM/Metal.");
   expect(await profilePaths()).toEqual(["SEM/Metal/grid copy.json"]);
   // The panel reread its layouts: the option now carries the new folder.
   await expect(option).toHaveAttribute("data-folder", "SEM/Metal");
@@ -124,33 +141,44 @@ test("preset manager moves presets between folders, creates folders and picks wh
   await rows.filter({ hasText: "Metal" }).click();
   await page.screenshot({ path: "test-results/preset-manager-light.png" });
 
-  // Rename a folder: its content goes along and the save folder follows it.
-  const rename = manager.locator("[data-action='rename-folder']");
-  const remove = manager.locator("[data-action='delete-folder']");
+  // Rename a folder in place: its content goes along and the save folder follows it.
+  const rename = manager.locator("[data-action='rename']");
+  const remove = manager.locator("[data-action='delete']");
   await rows.filter({ hasText: "Top folder" }).click();
   await expect(rename).toBeDisabled();
   await rows.filter({ hasText: "SEM" }).click();
   await expect(rename).toBeEnabled();
-  page.once("dialog", (dialog) => void dialog.accept("Grid"));
   await rename.click();
-  await expect(manager.locator(".preset-manager-status")).toHaveText('"Grid" already exists there.');
-  page.once("dialog", (dialog) => void dialog.accept("Scanning"));
-  await rename.click();
-  await expect(rows).toHaveText([" Top folder", " Grid", " Scanning", " Metal", " grid copy"]);
+  await typeName(manager, "Grid");
+  await expect(status).toHaveText('"Grid" already exists there.');
+  await rows.filter({ hasText: "SEM" }).click();
+  await page.keyboard.press("F2");
+  await typeName(manager, "Scanning");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " Scanning", " Metal", " grid copy"]);
   await expect(manager.locator("#presetManagerSaveFolder")).toHaveValue("Scanning");
 
-  // Delete a folder holding a preset: it goes to .trash, the panel drops it, the save folder falls back to the top.
+  // Delete a folder holding a preset: it goes to the trash, the panel drops it, the save folder falls back to the top.
   await rows.filter({ hasText: "grid copy" }).dragTo(rows.filter({ hasText: "Metal" }));
   await expect.poll(profilePaths).toEqual(["Scanning/Metal/grid copy.json"]);
   await rows.filter({ hasText: "Scanning" }).click();
   page.once("dialog", (dialog) => { expect(dialog.type()).toBe("confirm"); void dialog.accept(); });
   await remove.click();
-  await expect(manager.locator(".preset-manager-status")).toHaveText("Deleted Scanning; 1 preset moved to .trash.");
-  await expect(rows).toHaveText([" Top folder", " Grid"]);
+  await expect(status).toHaveText("Deleted Scanning; 1 preset moved to the trash.");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid"]);
   expect(await profilePaths()).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { trashPaths(kind: string): string[] }).trashPaths("layout"))).toEqual(["Scanning/Metal/grid copy.json"]);
   await expect(option).toHaveCount(0);
   await expect(manager.locator("#presetManagerSaveFolder")).toHaveValue("");
+
+  // Restore it from the trash: it comes back where it was, and so does the panel's option.
+  await manager.locator("[data-action='toggle-trash']").click();
+  await expect(manager.locator(".preset-library-kind-title")).toHaveText("Layouts · Trash");
+  await rows.filter({ hasText: "Scanning/Metal/grid copy.json" }).click();
+  await manager.locator("[data-action='restore']").click();
+  await expect(status).toHaveText("Restored Scanning/Metal/grid copy.json.");
+  expect(await profilePaths()).toEqual(["Scanning/Metal/grid copy.json"]);
+  await expect(option).toHaveAttribute("data-folder", "Scanning/Metal");
+  await manager.locator("[data-action='toggle-trash']").click();
   await page.keyboard.press("Escape");
   await expect(manager).toBeHidden();
 
@@ -158,18 +186,73 @@ test("preset manager moves presets between folders, creates folders and picks wh
   await page.locator("#boxLayoutSelect + .preset-picker-button").click();
   await page.locator(".preset-picker-manage").click();
   await expect(manager).toBeVisible();
-  await rows.filter({ hasText: "Grid" }).click();
+  await rows.filter({ hasText: "grid copy" }).click();
   await page.screenshot({ path: "test-results/preset-manager-dark.png" });
   await manager.locator(".modal-footer [data-action='close']").click();
   await expect(manager).toBeHidden();
 });
 
-test("class files: subfolders in the picker, moved in the manager with the choice following, new files in the save folder", async ({ page }) => {
+test("preset library renames, duplicates, deletes several presets at once and purges the trash", async ({ page }) => {
+  test.setTimeout(90_000);
+  await installMemoryProfile(page);
+  await openSample(page);
+  const profilePaths = () => page.evaluate(() => (window as unknown as { profilePaths(kind: string): string[] }).profilePaths("layout"));
+
+  // The rail button opens the library; the last kind shown comes back.
+  const railButton = page.locator("#presetLibraryBtn");
+  await expect(railButton).toBeVisible();
+  await railButton.click();
+  const manager = page.locator(".preset-manager");
+  const rows = manager.locator(".preset-manager-row");
+  const status = manager.locator(".preset-manager-status");
+  await manager.locator(".preset-library-kind[data-kind='layout']").click();
+  await expect(manager.locator(".preset-library-kind-title")).toHaveText("Layouts");
+  await expect(manager.locator(".preset-library-kind[data-kind='layout'] .preset-library-count")).toHaveText("1");
+
+  // Rename a preset file in place (double-click), duplicate it twice.
+  await rows.filter({ hasText: "grid copy" }).dblclick();
+  await typeName(manager, "fins");
+  await expect(status).toHaveText("Renamed grid copy.json to fins.json.");
+  await manager.locator("[data-action='duplicate']").click();
+  await expect(status).toHaveText("Copied to fins copy.json.");
+  await rows.filter({ hasText: /^ fins$/ }).click();
+  await manager.locator("[data-action='duplicate']").click();
+  expect((await profilePaths()).sort()).toEqual(["Grid/fins copy 2.json", "Grid/fins copy.json", "Grid/fins.json"]);
+
+  // Search filters by name.
+  await manager.locator(".preset-library-search").fill("copy 2");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " fins copy 2"]);
+  await manager.locator(".preset-library-search").fill("");
+
+  // Ctrl+click two, Delete: both go to the trash in one step.
+  await rows.filter({ hasText: /^ fins copy$/ }).click();
+  await rows.filter({ hasText: "fins copy 2" }).click({ modifiers: ["Control"] });
+  await expect(manager.locator(".preset-library-detail")).toContainText("2 files selected");
+  page.once("dialog", (dialog) => { expect(dialog.message()).toContain("Move 2 files to the trash?"); void dialog.accept(); });
+  await page.keyboard.press("Delete");
+  await expect(status).toHaveText("Moved 2 presets to the trash.");
+  expect(await profilePaths()).toEqual(["Grid/fins.json"]);
+  await expect(manager.locator("[data-action='toggle-trash']")).toContainText("Trash (2)");
+
+  // Delete one for good, then empty the trash.
+  await manager.locator("[data-action='toggle-trash']").click();
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  page.once("dialog", (dialog) => { expect(dialog.message()).toContain("for good"); void dialog.accept(); });
+  await manager.locator("[data-action='purge']").click();
+  await expect(status).toHaveText("Deleted 1 preset for good.");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await manager.locator("[data-action='empty-trash']").click();
+  await expect(manager.locator(".preset-library-empty")).toHaveText("The trash is empty.");
+  expect(await page.evaluate(() => (window as unknown as { trashPaths(kind: string): string[] }).trashPaths("layout"))).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(manager).toBeHidden();
+});
+
+test("class files: subfolders in the picker, managed in the library with the choice following, new files in the save folder", async ({ page }) => {
   test.setTimeout(90_000);
   await installMemoryProfile(page, true);
-  await page.goto("/index.html", { waitUntil: "domcontentloaded" });
-  await page.locator("#emptyLoadSampleBtn").click();
-  await expect(page.locator("#loading-overlay")).toBeHidden({ timeout: 45_000 });
+  await openSample(page);
   const select = page.locator("#class-file-select");
   const button = page.locator("#class-file-select + .preset-picker-button");
   await expect(select.locator('option[value="SEM/fins.yaml"]')).toHaveAttribute("data-folder", "SEM");
@@ -188,12 +271,21 @@ test("class files: subfolders in the picker, moved in the manager with the choic
   await button.click();
   await page.locator(".preset-picker-manage").click();
   const manager = page.locator(".preset-manager");
-  await expect(manager.locator(".modal-title")).toHaveText("Class files");
+  await expect(manager.locator(".preset-library-kind-title")).toHaveText("Class files");
   const managerRows = manager.locator(".preset-manager-row");
-  await expect(managerRows).toHaveText([" Top folder", " SEM", " fins", " default"]);
+  await expect(labels(manager)).toHaveText([" Top folder", " SEM", " fins", " default"]);
+  await expect(managerRows.filter({ hasText: "fins" }).locator(".preset-library-badge")).toHaveText("2 classes");
+  await managerRows.filter({ hasText: "fins" }).click();
+  await expect(manager.locator(".preset-library-items li")).toHaveText(["0: fin", "1: gap"]);
   await managerRows.filter({ hasText: "fins" }).dragTo(managerRows.filter({ hasText: "Top folder" }));
   await expect(manager.locator(".preset-manager-status")).toHaveText("Moved fins.yaml to the top folder.");
   await expect(select).toHaveValue("fins.yaml");
+
+  // Renaming the chosen file keeps it chosen under its new name.
+  await managerRows.filter({ hasText: "fins" }).click();
+  await page.keyboard.press("F2");
+  await typeName(manager, "fin rows");
+  await expect(select).toHaveValue("fin rows.yaml");
 
   // New class files go to the chosen save folder.
   await manager.locator("#presetManagerSaveFolder").selectOption("SEM");

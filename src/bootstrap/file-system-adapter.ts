@@ -358,7 +358,8 @@ export interface RuntimeFileSystem extends FileSystem {
    * Rereads the class folder's file list (after files moved in the folder manager), keeping the chosen file;
    * `moved` (a file or folder path and where it went) lets the choice follow a moved file.
    */
-  refreshClassFiles(moved?: { from: string; to: string }): Promise<void>;
+  /** Rereads the class files; `moves` (files or folders now elsewhere) let the chosen file follow its move. */
+  refreshClassFiles(moves?: ReadonlyArray<{ from: string; to: string }>): Promise<void>;
   readonly imageSessionService: ImageSessionService;
 }
 
@@ -668,13 +669,12 @@ export function createFileSystemAdapter(input: {
   const refreshClassFileStateFromAvailableFolder = async (
     operation: RuntimeOperationHandle | null = null,
     refreshCanvas = true,
-    moved?: { from: string; to: string }
+    moves: ReadonlyArray<{ from: string; to: string }> = []
   ): Promise<void> => {
     const classFolder = currentClassFolder();
     const previousPath = input.state.session.selectedClassFile ? classFilePath(input.state.session.selectedClassFile) : null;
-    const previousSelectionName = previousPath && moved && (previousPath === moved.from || previousPath.startsWith(`${moved.from}/`))
-      ? moved.to + previousPath.slice(moved.from.length)
-      : previousPath;
+    const moved = previousPath ? moves.find((move) => previousPath === move.from || previousPath.startsWith(`${move.from}/`)) : undefined;
+    const previousSelectionName = previousPath && moved ? moved.to + previousPath.slice(moved.from.length) : previousPath;
 
     if (!classFolder) {
       input.state.session.classFiles = [];
@@ -2218,8 +2218,8 @@ export function createFileSystemAdapter(input: {
         return true;
       },
 
-      async refreshClassFiles(moved?: { from: string; to: string }): Promise<void> {
-        await refreshClassFileStateFromAvailableFolder(null, true, moved);
+      async refreshClassFiles(moves?: ReadonlyArray<{ from: string; to: string }>): Promise<void> {
+        await refreshClassFileStateFromAvailableFolder(null, true, moves);
       }
     };
 

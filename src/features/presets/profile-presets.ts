@@ -31,8 +31,23 @@ export interface ProfilePresetFolder {
    * file already exists. Returns the file name, or null when the user declined.
    */
   save(name: string, contents: string, fileName?: string | null, options?: PresetSaveOptions): Promise<string | null>;
-  /** Deletes a preset file; a file already gone is fine. */
+  /** Deletes a preset file into the trash (see trash); a file already gone is fine. */
   remove(fileName: string): Promise<void>;
+  /** Renames a preset file in its folder, keeping its extension. Refuses a name already used there. Returns the new fileName. */
+  rename(fileName: string, name: string): Promise<string>;
+  /** Copies a preset file next to itself as "<name> copy" (then "copy 2", ...). Returns the copy's fileName. */
+  duplicate(fileName: string): Promise<string>;
+  /**
+   * Moves preset files to `.trash/<time>/<path>` in the kind's folder (not listed, kept until purged), all under
+   * one time. Files already gone are skipped. Returns how many were moved.
+   */
+  trash(fileNames: readonly string[]): Promise<number>;
+  /** The trashed preset files, newest deletion first. */
+  trashEntries(): Promise<PresetTrashEntry[]>;
+  /** Puts a trashed file back at its old path ("<name> (restored)" when that is taken). Returns the fileName. */
+  restore(trashPath: string): Promise<string>;
+  /** Deletes trashed files for good: the given ones, or the whole trash. Returns how many files went. */
+  purge(trashPaths?: readonly string[]): Promise<number>;
   /** Every subfolder path, empty ones included, in natural order. */
   folders(): Promise<string[]>;
   /** Creates a subfolder ("a/b" nests); names are cleaned like file names. Returns its path. */
@@ -46,6 +61,35 @@ export interface ProfilePresetFolder {
    * for recovery). Returns how many presets were moved there.
    */
   removeFolder(path: string): Promise<number>;
+}
+
+export interface PresetTrashEntry {
+  /** Path inside the kind's .trash folder ("2026-12-07T10-00-00-000Z/SEM/fine.json"). */
+  trashPath: string;
+  /** Where the file was before it was deleted ("SEM/fine.json"). */
+  fileName: string;
+  /** When it was deleted (ISO time), from its trash folder's name. */
+  deletedAt: string;
+}
+
+const TRASH = ".trash";
+
+/** A trash folder name for now: an ISO time with ":" and "." replaced, so it sorts by time. */
+function trashStamp(now = new Date()): string {
+  return now.toISOString().replace(/[:.]/g, "-");
+}
+
+/** The ISO time back from a trash folder name ("2026-12-07T10-00-00-000Z"), or the name itself when it is not one. */
+export function trashStampTime(stamp: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(stamp);
+  return match ? `${match[1]}:${match[2]}:${match[3]}.${match[4]}Z` : stamp;
+}
+
+/** The file name part and extension of a preset path ("SEM/fine.json" -> ["fine", ".json"]). */
+function splitExtension(fileName: string): [string, string] {
+  const base = fileName.slice(fileName.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
 }
 
 export interface ProfilePresetWindow {
@@ -149,6 +193,53 @@ export async function openProfilePresetFolder(windowRef: ProfilePresetWindow, ki
     await parent.removeEntry?.(name);
     return files.filter((file) => isProfilePresetFileName(kind, file.path)).length;
   };
+  /** Moves one file (written first, then the old one removed, so a failure leaves it where it was). */
+  const moveFile = async (from: string, to: string): Promise<void> => {
+    const { parent, name } = await locate(from, false);
+    const contents = await readFileText(await parent.getFileHandle(name));
+    const destination = await locate(to, true);
+    await writeTextFileByName(destination.parent, destination.name, contents);
+    await parent.removeEntry?.(name);
+  };
+  /** Removes the now-empty folders holding `path` inside the trash, up to (not including) .trash itself. */
+  const pruneTrash = async (path: string): Promise<void> => {
+    for (let folder = presetFolderOf(path); folder.includes("/"); folder = presetFolderOf(folder)) {
+      const handle = await walkDirectory(directory, folder).catch(() => null);
+      if (!handle) continue;
+      for await (const _entry of handle.values()) return;
+      const { parent, name } = await locate(folder, false);
+      await parent.removeEntry?.(name);
+    }
+  };
+  /** `<folder>/<stem><suffix><ext>` with the first suffix that no file uses yet. */
+  const freePath = async (folder: string, stem: string, ext: string, suffix: (attempt: number) => string): Promise<string> => {
+    for (let attempt = 0; ; attempt += 1) {
+      const base = `${stem}${suffix(attempt)}${ext}`;
+      const candidate = folder ? `${folder}/${base}` : base;
+      if (!await exists(candidate)) return candidate;
+    }
+  };
+  const trashFiles = async (fileNames: readonly string[]): Promise<number> => {
+    const stamp = trashStamp();
+    let count = 0;
+    for (const fileName of new Set(fileNames)) {
+      if (!await exists(fileName)) continue;
+      await moveFile(fileName, `${TRASH}/${stamp}/${fileName}`);
+      count += 1;
+    }
+    return count;
+  };
+  const trashEntries = async (): Promise<PresetTrashEntry[]> => {
+    const trash = await walkDirectory(directory, TRASH).catch(() => null);
+    if (!trash) return [];
+    return (await listAllFiles(trash, ""))
+      .filter((file) => file.path.includes("/") && isProfilePresetFileName(kind, file.path))
+      .map((file) => {
+        const stamp = file.path.slice(0, file.path.indexOf("/"));
+        return { trashPath: file.path, fileName: file.path.slice(stamp.length + 1), deletedAt: trashStampTime(stamp) };
+      })
+      .sort((left, right) => right.trashPath.localeCompare(left.trashPath, undefined, { numeric: true }));
+  };
   return {
     name: directory.name,
     exists,
@@ -170,12 +261,50 @@ export async function openProfilePresetFolder(windowRef: ProfilePresetWindow, ki
       return target;
     },
     async remove(fileName) {
-      try {
-        const { parent, name } = await locate(fileName, false);
+      await trashFiles([fileName]);
+    },
+    trash: trashFiles,
+    async rename(fileName, name) {
+      const [, ext] = splitExtension(fileName);
+      let stem = name.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").replace(/[. ]+$/, "");
+      if (ext && stem.toLowerCase().endsWith(ext.toLowerCase())) stem = stem.slice(0, -ext.length).replace(/[. ]+$/, "");
+      if (!stem) throw new Error("Enter a name.");
+      const folder = presetFolderOf(fileName);
+      const target = folder ? `${folder}/${stem}${ext}` : `${stem}${ext}`;
+      if (target === fileName) return fileName;
+      // Windows names ignore case: "Fine.json" to "fine.json" is the same file, so only another file blocks it.
+      if (target.toLowerCase() !== fileName.toLowerCase() && await exists(target)) throw new Error(`"${stem}${ext}" already exists in ${folder || "the top folder"}.`);
+      await moveFile(fileName, target);
+      return target;
+    },
+    async duplicate(fileName) {
+      const [stem, ext] = splitExtension(fileName);
+      const target = await freePath(presetFolderOf(fileName), stem, ext, (attempt) => (attempt === 0 ? " copy" : ` copy ${attempt + 1}`));
+      const { parent, name } = await locate(fileName, false);
+      const destination = await locate(target, true);
+      await writeTextFileByName(destination.parent, destination.name, await readFileText(await parent.getFileHandle(name)));
+      return target;
+    },
+    trashEntries,
+    async restore(trashPath) {
+      const source = `${TRASH}/${trashPath}`;
+      const original = trashPath.slice(trashPath.indexOf("/") + 1);
+      if (!original || original === trashPath) throw new Error(`Not a trashed preset: ${trashPath}`);
+      const [stem, ext] = splitExtension(original);
+      const target = await freePath(presetFolderOf(original), stem, ext, (attempt) => (attempt === 0 ? "" : attempt === 1 ? " (restored)" : ` (restored ${attempt})`));
+      await moveFile(source, target);
+      await pruneTrash(source);
+      return target;
+    },
+    async purge(trashPaths) {
+      const entries = await trashEntries();
+      const chosen = trashPaths ? entries.filter((entry) => trashPaths.includes(entry.trashPath)) : entries;
+      for (const entry of chosen) {
+        const { parent, name } = await locate(`${TRASH}/${entry.trashPath}`, false);
         await parent.removeEntry?.(name);
-      } catch (error) {
-        if (!isNotFoundError(error)) throw error;
+        await pruneTrash(`${TRASH}/${entry.trashPath}`);
       }
+      return chosen.length;
     },
     async folders() {
       return (await listPresetFolders(directory, ""))
@@ -203,20 +332,14 @@ export async function openProfilePresetFolder(windowRef: ProfilePresetWindow, ki
     async removeFolder(path) {
       const from = presetFolderPath(path);
       if (!from) throw new Error("The top folder cannot be removed.");
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      return moveTree(from, `.trash/${stamp}/${from}`);
+      return moveTree(from, `${TRASH}/${trashStamp()}/${from}`);
     },
     async move(fileName, folder) {
       const base = fileName.slice(fileName.lastIndexOf("/") + 1);
       const target = folder ? `${presetFolderPath(folder)}/${base}` : base;
       if (target === fileName) return fileName;
       if (await exists(target)) throw new Error(`"${base}" already exists in ${folder || "the top folder"}.`);
-      const { parent, name } = await locate(fileName, false);
-      const contents = await readFileText(await parent.getFileHandle(name));
-      const destination = await locate(target, true);
-      // Written before the old file goes, so a failure leaves the preset where it was.
-      await writeTextFileByName(destination.parent, destination.name, contents);
-      await parent.removeEntry?.(name);
+      await moveFile(fileName, target);
       return target;
     }
   };
