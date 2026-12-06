@@ -1,9 +1,15 @@
 // Builds the signed Tauri installer and publishes it as a GitHub release with latest.json, the update
 // feed installed apps poll (plugins.updater.endpoints in src-tauri/tauri.conf.json).
-// Run on main only. The YOLOE-26 app (branch track/yoloe26) reads latest-yoloe.json from the same
-// "latest" release, so the new release carries the current latest-yoloe.json over (AGENTS.md "Branches").
+// Releases go to the public release-only repository (`repo` below); the source repository is not
+// needed by users. Run on main only. The YOLOE-26 app (branch track/yoloe26) reads latest-yoloe.json
+// from the same "latest" release, so the new release carries the current latest-yoloe.json over
+// (AGENTS.md "Branches").
 //
-//   node scripts/release-tauri.mjs [--skip-build] [--draft] [--notes "text"]
+//   node scripts/release-tauri.mjs [--skip-build] [--draft] [--bridge] [--notes "text"]
+//
+// --bridge also publishes latest.json and latest-yoloe.json (no installer) as a release of the source
+// repository, so apps installed before the move, which poll that repository, update to this version
+// and from then on poll `repo`. Needed once, for the first release after the move.
 //
 // Signing key: TAURI_SIGNING_PRIVATE_KEY (key text or path), else ~/.tauri/easy-labeling-updater.key.
 // A draft release does not serve the feeds; installed apps see it only once it is published.
@@ -23,7 +29,8 @@ const read = (command) => execSync(command, { cwd: root, encoding: "utf8" }).tri
 
 const version = JSON.parse(await readFile(join(root, "package.json"), "utf8")).version;
 const tag = `v${version}`;
-const repo = read("gh repo view --json nameWithOwner -q .nameWithOwner");
+const repo = "MouseBall54/easy-labeling-releases";
+const sourceRepo = read("gh repo view --json nameWithOwner -q .nameWithOwner");
 const commit = read("git rev-parse HEAD");
 
 if (read("git status --porcelain --untracked-files=no -- src src-tauri workers index.html css package.json")) {
@@ -32,7 +39,7 @@ if (read("git status --porcelain --untracked-files=no -- src src-tauri workers i
 if (read("git rev-parse --abbrev-ref HEAD") !== "main") throw new Error("Release Easy Labeling from main only (the YOLOE-26 app releases from track/yoloe26).");
 if (!read(`git branch -r --contains ${commit}`)) throw new Error(`Push ${commit} before releasing it.`);
 try {
-  execSync(`gh release view ${tag}`, { cwd: root, stdio: "ignore" });
+  execSync(`gh release view ${tag} --repo ${repo}`, { cwd: root, stdio: "ignore" });
   throw new Error(`Release ${tag} already exists; bump the version first (see AGENTS.md "Versioning").`);
 } catch (error) {
   if (error.message.startsWith("Release ")) throw error;
@@ -69,14 +76,24 @@ await writeFile(join(staging, "latest.json"), JSON.stringify({
 }, null, 2) + "\n");
 
 // Without this file in the new "latest" release, installed YOLOE-26 apps stop getting updates.
-try {
-  execSync(`gh release download --pattern latest-yoloe.json --dir "${staging}"`, { cwd: root, stdio: "ignore" });
-} catch {
-  throw new Error("Could not copy latest-yoloe.json from the current latest release; the YOLOE-26 app would lose its update feed.");
-}
+// The source repository holds it until the first release in `repo`.
+const yoloeFrom = [repo, sourceRepo].find((from) => {
+  try {
+    execSync(`gh release download --repo ${from} --pattern latest-yoloe.json --dir "${staging}"`, { cwd: root, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+});
+if (!yoloeFrom) throw new Error("Could not copy latest-yoloe.json from the current latest release; the YOLOE-26 app would lose its update feed.");
 
 const files = [name, "latest.json", "latest-yoloe.json"].map((file) => `"${join(staging, file)}"`).join(" ");
 const notesFile = join(staging, "notes.md");
 await writeFile(notesFile, notes || `Easy Labeling ${version}`);
-run(`gh release create ${tag} ${files} --target ${commit} --title "Easy Labeling ${version}" --notes-file "${notesFile}"${flag("--draft") ? " --draft" : ""}`);
+run(`gh release create ${tag} ${files} --repo ${repo} --title "Easy Labeling ${version}" --notes-file "${notesFile}"${flag("--draft") ? " --draft" : ""}`);
 console.log(`Released ${tag}: https://github.com/${repo}/releases/tag/${tag}`);
+if (flag("--bridge")) {
+  const feeds = ["latest.json", "latest-yoloe.json"].map((file) => `"${join(staging, file)}"`).join(" ");
+  run(`gh release create ${tag} ${feeds} --repo ${sourceRepo} --target ${commit} --title "Easy Labeling ${version}" --notes "Moved: releases are now published at https://github.com/${repo}/releases"${flag("--draft") ? " --draft" : ""}`);
+  console.log(`Bridge feed published on ${sourceRepo}: installed apps update to ${tag} from ${repo}.`);
+}
