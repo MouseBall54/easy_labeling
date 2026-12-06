@@ -29,6 +29,7 @@ jobs:
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'main moved after this run was dispatched' }
           npm run release:tauri -- --draft
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Creates releases in MouseBall54/easy-labeling-releases, which github.token cannot.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

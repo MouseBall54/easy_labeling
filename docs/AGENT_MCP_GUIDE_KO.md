@@ -3,7 +3,7 @@
 Easy Labeling 데스크톱 앱(Windows 설치형)은 Claude Code, Claude Desktop, Codex, Cursor 같은 AI 에이전트가 **지금 열려 있는 앱 창**을 조종할 수 있게 MCP(Model Context Protocol) 서버를 함께 설치합니다. 에이전트가 한 작업은 화면에 그대로 보이고, 사람이 언제든 되돌리거나 멈출 수 있습니다.
 
 - 로컬 전용입니다. 인터넷, 계정, 마켓플레이스 등록이 필요 없습니다.
-- 웹 버전(GitHub Pages)에서는 쓸 수 없습니다.
+- 브라우저 빌드에서는 쓸 수 없습니다.
 - 구현 계획과 진행 기록: [AGENT_MCP_PLAN_KO.md](AGENT_MCP_PLAN_KO.md)
 
 ## 1. 연결하기

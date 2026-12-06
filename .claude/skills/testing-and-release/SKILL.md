@@ -25,7 +25,7 @@ npm run test:unit              # vitest run, tests/unit/**/*.test.ts
 npm run test:e2e               # build + playwright test (chromium project only)
 npm run tauri:dev              # build + stage + debug desktop exe -> target/debug/ (desktop e2e specs drive it)
 npm run tauri:dist:win         # NSIS installer (+ easy-labeling-mcp.exe sidecar, tauri.bundle.conf.json) -> target/release/bundle/nsis/
-npm run release:tauri          # signed installer + GitHub release with the update feed
+npm run release:tauri          # signed installer + release in MouseBall54/easy-labeling-releases with the update feed
 npm run benchmark:template-matching  # headless perf benchmark for automation matching
 ```
 
@@ -36,8 +36,7 @@ npx playwright test tests/e2e/segmentation-draw.spec.ts --project=chromium
 ```
 
 **Before considering any `src/` change done**, run `npm run test:unit` and
-`npm run typecheck`. `GITHUB_PAGES_GUIDELINES.md` requires both plus
-`npm run build` before any Pages deploy.
+`npm run typecheck`, plus `npm run build`.
 
 ## Unit tests (`tests/unit/`, vitest)
 
@@ -133,8 +132,11 @@ installs without internet), and the updater feed. `beforeBuildCommand` runs
 `workers/`, `resources/` into `src-tauri/frontend/` (the EdgeSAM models; see
 ai-preprocessing skill). The sample dataset ships as a separate bundle
 resource (`sample/`). `scripts/release-tauri.mjs` builds the installer, signs
-the updater artifacts (`TAURI_SIGNING_PRIVATE_KEY`) and publishes the GitHub
-release with `latest.json`.
+the updater artifacts (`TAURI_SIGNING_PRIVATE_KEY`) and publishes the release
+with `latest.json` in the public release-only repo
+`MouseBall54/easy-labeling-releases` (`--bridge` also puts the feed on the
+source repo once, for apps installed before the move). Non-debug builds minify
+`dist/` and `workers/` JS while staging (`EL_MINIFY=1` forces it in debug).
 
 ## Gotcha checklist
 

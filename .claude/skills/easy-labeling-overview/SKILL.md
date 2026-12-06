@@ -106,5 +106,4 @@ tag, not `npm install` + `import`.
 - Class definition files (`.yaml`/`.yml`) are shared by both workflows and
   are **not actually YAML** — simple `id: name` lines (see
   `src/domain/class-files.ts`).
-- The site is served from a GitHub Pages subpath, so all asset references
-  must stay relative — see `GITHUB_PAGES_GUIDELINES.md`.
+- Keep asset references in `index.html` relative (`dist/main.js`).
