@@ -71,6 +71,13 @@ function attachPresetPicker(select: HTMLSelectElement, key: ProfilePresetKind, d
     title: option.title || undefined,
     pinned: option.dataset.pinned === "true" || undefined
   }));
+  /** The chosen option, for the Preset Library to show first (none for an empty or pinned choice). */
+  const currentFocus = (): { value: string; label: string; folder: string } | undefined => {
+    const option = select.selectedOptions[0];
+    return option && option.value && option.dataset.pinned !== "true"
+      ? { value: option.value, label: option.text, folder: option.dataset.folder ?? "" }
+      : undefined;
+  };
   const isPinned = (value: string): boolean => [...select.options].some((option) => option.value === value && option.dataset.pinned === "true");
 
   const syncButton = (): void => {
@@ -252,7 +259,7 @@ function attachPresetPicker(select: HTMLSelectElement, key: ProfilePresetKind, d
       manage.addEventListener("click", () => {
         close();
         // Loaded on first use, like the Refine Lab.
-        void import("./preset-manager.js").then(({ openPresetManager }) => openPresetManager(documentRef, windowRef, key));
+        void import("./preset-manager.js").then(({ openPresetManager }) => openPresetManager(documentRef, windowRef, key, currentFocus()));
       });
       menu.append(manage);
     }

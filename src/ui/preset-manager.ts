@@ -1,7 +1,8 @@
 // Desktop: the Preset Library, one window for every kind of profile preset (template matching presets, layouts,
 // Refine / Reclass / Recenter, preprocessing and Superpixel presets, class files) under Documents/Easy Labeling.
-// Pick a kind on the left; the middle shows its folder as a tree, searchable, with several presets selectable
-// (Ctrl / Shift click). Presets and folders are created, renamed (F2, edited in place), duplicated, moved (drag onto
+// Pick a kind on the left; the middle shows its folder as a tree (folders collapse, showing how many files they
+// hold; remembered per kind), searchable, with several presets selectable (Ctrl / Shift click). Opened from a
+// picker, it shows that picker's current preset first: its folder opened, the file selected. Presets and folders are created, renamed (F2, edited in place), duplicated, moved (drag onto
 // a folder or Move to) and deleted (Delete) into the kind's trash, from which they are restored or purged.
 // After a change it fires "easy-labeling:presets-changed" ({ kind, moves, removed }) so each panel rereads its presets.
 import { summarizePresetFile, type PresetFileSummary } from "../domain/presets/preset-summary.js";
@@ -52,13 +53,31 @@ const KIND_ICONS: Record<ProfilePresetKind, string> = {
 
 const KINDS = Object.keys(PRESET_KIND_LABELS) as ProfilePresetKind[];
 const LAST_KIND_KEY = "easyLabeling.presetLibrary.kind";
+const COLLAPSED_KEY = "easyLabeling.presetLibrary.collapsed.";
 const DRAG_TYPE = "text/x-easy-labeling-preset";
 const TOP = "";
 
 let openWindow: { close(): void } | null = null;
 
+/** A picker's current choice: the option's value, text and folder (see preset-picker.ts). */
+export interface PresetFocus { value: string; label: string; folder: string }
+
+/**
+ * The file holding a picker's current preset: the file itself for class files (their value is the path), otherwise
+ * the file in that folder naming the preset (by value or by its label, which may carry " (profile)").
+ */
+export function findFocusedFile(files: readonly ProfilePresetFile[], focus: PresetFocus, itemsOf: (file: ProfilePresetFile) => readonly string[]): string | null {
+  const exact = files.find((file) => file.fileName === focus.value);
+  if (exact) return exact.fileName;
+  const label = focus.label.replace(/\s+\(profile\)$/, "").trim();
+  const inFolder = files.filter((file) => presetFolderOf(file.fileName) === focus.folder);
+  const named = inFolder.find((file) => itemsOf(file).some((item) => item === focus.value || item === label))
+    ?? inFolder.find((file) => displayName(file.fileName) === label);
+  return named?.fileName ?? null;
+}
+
 /** Opens the library on `kind` (the last kind shown when omitted). Does nothing in the web build. */
-export async function openPresetManager(documentRef: Document, windowRef: Window & ProfilePresetWindow, kind?: ProfilePresetKind): Promise<void> {
+export async function openPresetManager(documentRef: Document, windowRef: Window & ProfilePresetWindow, kind?: ProfilePresetKind, focus?: PresetFocus): Promise<void> {
   if (typeof windowRef.getEasyLabelingProfileDirectory !== "function") return;
   openWindow?.close();
   const remembered = readStorage(windowRef, LAST_KIND_KEY) as ProfilePresetKind | null;
@@ -89,6 +108,10 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
             </div>
             <div class="preset-library-toolbar" data-view="presets">
               <input type="search" class="form-control form-control-sm preset-library-search" placeholder="Search names and contents" aria-label="Search presets">
+              <div class="btn-group btn-group-sm" role="group" aria-label="Folders">
+                <button type="button" class="btn btn-outline-secondary" data-action="expand-all" title="Expand all folders" aria-label="Expand all folders"><i class="bi bi-arrows-expand" aria-hidden="true"></i></button>
+                <button type="button" class="btn btn-outline-secondary" data-action="collapse-all" title="Collapse all folders" aria-label="Collapse all folders"><i class="bi bi-arrows-collapse" aria-hidden="true"></i></button>
+              </div>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-action="new-folder" title="New folder inside the selected one"><i class="bi bi-folder-plus" aria-hidden="true"></i> New folder</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-action="rename" title="Rename the selected preset or folder (F2)"><i class="bi bi-pencil" aria-hidden="true"></i> Rename</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-action="duplicate" title="Copy the selected presets next to themselves"><i class="bi bi-copy" aria-hidden="true"></i> Duplicate</button>
@@ -118,7 +141,7 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
         </div>
         <div class="modal-footer">
           <span class="small text-muted me-auto preset-manager-location"></span>
-          <span class="small text-muted d-none d-lg-inline">Ctrl/Shift+click selects several · F2 rename · Delete to trash</span>
+          <span class="small text-muted d-none d-lg-inline">Ctrl/Shift+click selects several · ←/→ collapse/expand · F2 rename · Delete to trash</span>
           <button type="button" class="btn btn-secondary btn-sm" data-action="close">Close</button>
         </div>
       </div>
@@ -152,6 +175,25 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
   let visibleItems: string[] = [];
   let editing = false;
   let busy = false;
+  /** Collapsed folders of the current kind (all open by default). */
+  let collapsed = new Set<string>();
+  const loadCollapsed = (): void => {
+    try { collapsed = new Set(JSON.parse(readStorage(windowRef, COLLAPSED_KEY + currentKind) ?? "[]") as string[]); } catch { collapsed = new Set(); }
+  };
+  const saveCollapsed = (): void => writeStorage(windowRef, COLLAPSED_KEY + currentKind, JSON.stringify([...collapsed]));
+  const setCollapsed = (path: string, on: boolean): void => {
+    if (!path || collapsed.has(path) === on) return;
+    on ? collapsed.add(path) : collapsed.delete(path);
+    saveCollapsed();
+    render();
+  };
+  /** Opens every folder above `path` (and `path` itself) so its row shows. */
+  const reveal = (path: string): void => {
+    let changed = false;
+    for (let folderPath = path; folderPath; folderPath = presetFolderOf(folderPath)) changed = collapsed.delete(folderPath) || changed;
+    if (changed) saveCollapsed();
+  };
+  loadCollapsed();
 
   const close = (): void => {
     documentRef.removeEventListener("keydown", onKey, true);
@@ -219,12 +261,17 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
     renderDetail();
   };
 
-  const row = (label: string, depth: number, icon: string): HTMLDivElement => {
+  /** `twisty`: "open" / "closed" for a folder that can collapse, "none" for an empty slot keeping files aligned. */
+  const row = (label: string, depth: number, icon: string, twisty?: "open" | "closed" | "none"): HTMLDivElement => {
     const item = documentRef.createElement("div");
     item.className = "preset-manager-row";
     item.setAttribute("role", "treeitem");
-    item.style.paddingLeft = `${0.5 + (depth * 1.2)}rem`;
-    item.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i>`;
+    item.style.paddingLeft = `${0.5 + (depth * 1.2) - (twisty ? 1.1 : 0)}rem`;
+    const toggle = twisty === "open" || twisty === "closed"
+      ? `<button type="button" class="preset-library-twisty" data-action="toggle-folder" tabindex="-1" aria-label="${twisty === "open" ? "Collapse" : "Expand"} folder"><i class="bi bi-chevron-${twisty === "open" ? "down" : "right"}" aria-hidden="true"></i></button>`
+      : twisty ? `<span class="preset-library-twisty" aria-hidden="true"></span>` : "";
+    if (twisty === "open" || twisty === "closed") item.setAttribute("aria-expanded", twisty === "open" ? "true" : "false");
+    item.innerHTML = `${toggle}<i class="bi ${icon}" aria-hidden="true"></i>`;
     const text = documentRef.createElement("span");
     text.className = "preset-manager-label";
     text.textContent = ` ${label}`;
@@ -248,16 +295,26 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
     rows.push(top);
     const walk = (path: string, depth: number): void => {
       for (const child of shownFolders.filter((candidate) => presetFolderOf(candidate) === path)) {
-        const item = row(child.slice(child.lastIndexOf("/") + 1), depth, "bi-folder");
+        // Searching shows every match, collapsed or not.
+        const closed = !needle && collapsed.has(child);
+        const item = row(child.slice(child.lastIndexOf("/") + 1), depth, closed ? "bi-folder" : "bi-folder2-open", closed ? "closed" : "open");
         item.dataset.folder = child;
         item.title = child;
         markSelected(item, !selected.size && selectedFolder === child);
+        if (closed) {
+          const inside = files.filter((file) => file.fileName.startsWith(`${child}/`)).length;
+          const count = documentRef.createElement("span");
+          count.className = "preset-library-badge preset-library-folder-count";
+          count.textContent = String(inside);
+          count.title = `${inside} file${inside === 1 ? "" : "s"} inside`;
+          item.append(count);
+        }
         rows.push(item);
-        walk(child, depth + 1);
+        if (!closed) walk(child, depth + 1);
       }
       for (const file of shown.filter((candidate) => presetFolderOf(candidate.fileName) === path)) {
         const summary = summaryOf(file);
-        const item = row(displayName(file.fileName), depth, summary.error ? "bi-file-earmark-x" : "bi-file-earmark-text");
+        const item = row(displayName(file.fileName), depth, summary.error ? "bi-file-earmark-x" : "bi-file-earmark-text", "none");
         item.dataset.file = file.fileName;
         item.draggable = true;
         item.title = file.fileName;
@@ -387,6 +444,7 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
   const switchKind = (kind: ProfilePresetKind): void => act(async () => {
     currentKind = kind;
     writeStorage(windowRef, LAST_KIND_KEY, kind);
+    loadCollapsed();
     view = "presets";
     selected = new Set();
     anchor = null;
@@ -410,6 +468,7 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
       }
     }
     selected = new Set(moves.map((move) => move.to));
+    reveal(target);
     if (!moves.length) {
       if (errors.length) report(errors.join(" "), true);
       return;
@@ -460,6 +519,7 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
         const to = await current.rename(fileName, name);
         if (to === fileName) return render();
         selected = new Set([to]);
+        reveal(presetFolderOf(to));
         await changed(`Renamed ${baseName(fileName)} to ${baseName(to)}.`, { moves: [{ from: fileName, to }] });
       });
     } else if (!selected.size && selectedFolder) {
@@ -469,6 +529,8 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
         const to = await current.renameFolder(from, name);
         if (to === from) return render();
         followSaveFolder(from, to);
+        collapsed = new Set([...collapsed].map((path) => (path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path)));
+        saveCollapsed();
         selectedFolder = to;
         await changed(`Renamed ${from} to ${to}.`, { moves: [{ from, to }] });
       });
@@ -488,6 +550,7 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
       const created = await current.createFolder(parent ? `${parent}/${name}` : name);
       selected = new Set();
       selectedFolder = created;
+      reveal(created);
       await changed(`Created ${created}.`);
     });
   };
@@ -585,6 +648,15 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
       report("");
       return render();
     }
+    if (action === "toggle-folder") {
+      const path = target.closest<HTMLElement>("[data-folder]")?.dataset.folder;
+      return path ? setCollapsed(path, !collapsed.has(path)) : undefined;
+    }
+    if (action === "expand-all" || action === "collapse-all") {
+      collapsed = action === "collapse-all" ? new Set(folders) : new Set();
+      saveCollapsed();
+      return render();
+    }
     if (action === "new-folder") return newFolder();
     if (action === "rename") return rename();
     if (action === "duplicate") return duplicate();
@@ -620,6 +692,9 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
       event.preventDefault();
       if (view === "trash") purge(false);
       else remove();
+    } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && view === "presets" && !selected.size && selectedFolder) {
+      event.preventDefault();
+      setCollapsed(selectedFolder, event.key === "ArrowLeft");
     } else if (event.key === "F2") {
       event.preventDefault();
       rename();
@@ -662,11 +737,20 @@ export async function openPresetManager(documentRef: Document, windowRef: Window
 
   try {
     await load();
+    // Opened from a picker: its current preset first.
+    const focused = focus && view === "presets" ? findFocusedFile(files, focus, (file) => summaryOf(file).items) : null;
+    if (focused) {
+      selected = new Set([focused]);
+      anchor = focused;
+      selectedFolder = presetFolderOf(focused);
+      reveal(selectedFolder);
+    }
   } catch (error: unknown) {
     failed(error);
   }
   render();
   modal.focus();
+  tree.querySelector(".preset-manager-row.selected")?.scrollIntoView({ block: "nearest" });
   // Counts for the other kinds, filled in as they are read.
   void Promise.all(KINDS.filter((kind) => kind !== currentKind).map(async (kind) => {
     const other = await openProfilePresetFolder(windowRef, kind).catch(() => null);
