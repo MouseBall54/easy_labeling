@@ -116,6 +116,9 @@ test("preset library moves presets between folders, creates folders and picks wh
   const status = manager.locator(".preset-manager-status");
   await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy"]);
 
+  // Opened from the picker, the current layout is selected first.
+  await expect(manager.locator(".preset-manager-row.selected")).toHaveAttribute("data-file", "Grid/grid copy.json");
+  await rows.filter({ hasText: "Top folder" }).click();
   await manager.locator("[data-action='new-folder']").click();
   await typeName(manager, "SEM / Metal");
   await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy", " SEM", " Metal"]);
@@ -209,6 +212,27 @@ test("preset library renames, duplicates, deletes several presets at once and pu
   await expect(manager.locator(".preset-library-kind-title")).toHaveText("Layouts");
   await expect(manager.locator(".preset-library-kind[data-kind='layout'] .preset-library-count")).toHaveText("1");
 
+  // Folders collapse, showing how many files they hold; the state is kept for the next time.
+  const grid = rows.filter({ hasText: "Grid" });
+  await grid.locator("[data-action='toggle-folder']").click();
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid"]);
+  await expect(grid.locator(".preset-library-folder-count")).toHaveText("1");
+  await page.screenshot({ path: "test-results/preset-manager-collapsed.png" });
+  await page.keyboard.press("Escape");
+  await railButton.click();
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid"]);
+  // Searching shows matches inside collapsed folders.
+  await manager.locator(".preset-library-search").fill("grid copy");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy"]);
+  await manager.locator(".preset-library-search").fill("");
+  await grid.click();
+  await page.keyboard.press("ArrowRight");
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy"]);
+  await manager.locator("[data-action='collapse-all']").click();
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid"]);
+  await manager.locator("[data-action='expand-all']").click();
+  await expect(labels(manager)).toHaveText([" Top folder", " Grid", " grid copy"]);
+
   // Rename a preset file in place (double-click), duplicate it twice.
   await rows.filter({ hasText: "grid copy" }).dblclick();
   await typeName(manager, "fins");
@@ -273,6 +297,9 @@ test("class files: subfolders in the picker, managed in the library with the cho
   const manager = page.locator(".preset-manager");
   await expect(manager.locator(".preset-library-kind-title")).toHaveText("Class files");
   const managerRows = manager.locator(".preset-manager-row");
+  // Opened from the picker, the library shows the chosen class file first.
+  await expect(manager.locator(".preset-manager-row.selected")).toHaveAttribute("data-file", "SEM/fins.yaml");
+  await expect(manager.locator(".preset-library-detail")).toContainText("SEM/fins.yaml");
   await expect(labels(manager)).toHaveText([" Top folder", " SEM", " fins", " default"]);
   await expect(managerRows.filter({ hasText: "fins" }).locator(".preset-library-badge")).toHaveText("2 classes");
   await managerRows.filter({ hasText: "fins" }).click();

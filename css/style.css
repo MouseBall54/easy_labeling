@@ -5374,6 +5374,22 @@ body.dark-mode .rh-text a[data-topic] {
     font-size: 0.72rem;
 }
 .preset-library-empty { padding: 1rem 0.5rem; text-align: center; }
+.preset-library-twisty {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 1rem;
+    width: 1rem;
+    height: 1rem;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--workbench-text-muted);
+    font-size: 0.7rem;
+}
+button.preset-library-twisty:hover { background: var(--workbench-border); color: var(--workbench-text); }
+.preset-library-folder-count { font-variant-numeric: tabular-nums; }
 .preset-manager-edit { height: 1.5rem; padding: 0 0.35rem; font-size: 0.85rem; }
 .preset-manager-status:empty { display: none; }
 .preset-manager-tree {
