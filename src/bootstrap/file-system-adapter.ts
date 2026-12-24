@@ -698,7 +698,8 @@ export function createFileSystemAdapter(input: {
 
     const selectedFile =
       files.find((file) => classFilePath(file) === previousSelectionName) ??
-      files[0] ??
+      // The files next to each other in the folder itself come before those in its subfolders.
+      [...files].sort((left, right) => classFilePath(left).split("/").length - classFilePath(right).split("/").length)[0] ??
       null;
 
     if (selectedFile) {

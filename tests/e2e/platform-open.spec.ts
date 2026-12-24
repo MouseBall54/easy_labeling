@@ -16,6 +16,10 @@ test("--open starts with the folder, its labels and its own class file", async (
   await copyFile(path.resolve("assets/sample/sample_1.jpg"), path.join(dataset, "이미지 1.jpg"));
   await writeFile(path.join(dataset, "label/이미지 1.txt"), "1 0.25 0.25 0.1 0.1\n");
   await writeFile(path.join(dataset, "classes.yaml"), "0: 게이트\n1: 핀\n");
+  // Listed before classes.yaml, but not next to the images.
+  await mkdir(path.join(dataset, "0 old"));
+  await writeFile(path.join(dataset, "0 old/old.yaml"), "0: other\n1: wrong\n");
+  await writeFile(path.join(dataset, "label/other.yaml"), "0: 게이트\n1: 핀\n2: 소스\n");
   // A class file of the same name in the shared library must not win.
   await mkdir(path.join(sandbox, "profiles/Class Info"), { recursive: true });
   await writeFile(path.join(sandbox, "profiles/Class Info/classes.yaml"), "0: other\n1: wrong\n");
@@ -36,9 +40,16 @@ test("--open starts with the folder, its labels and its own class file", async (
     await page.locator("#refreshDatasetBtn").click();
     await expect(page.locator("#refreshDatasetBtn")).toBeEnabled();
     await expect(page.locator("body")).toContainText("핀", { useInnerText: true });
+    // Another file the person picks stays picked.
+    await page.locator("#class-file-select").selectOption("label/other.yaml");
+    await page.locator("#refreshDatasetBtn").click();
+    await expect(page.locator("#refreshDatasetBtn")).toBeEnabled();
+    await expect.poll(() => page.locator("#loading-overlay").isHidden()).toBe(true);
+    await expect(page.locator("#class-file-select")).toHaveValue("label/other.yaml");
     await page.locator("#taskReviewBtn").click();
     await page.locator("#markReviewedBtn").click();
-    await expect.poll(async () => JSON.parse(await readFile(path.join(dataset, ".easy-labeling/review-state.json"), "utf8").catch(() => "{}")).images?.["이미지 1.jpg"]?.status).toBe("reviewed");
+    // The file appears empty first (created, then written).
+    await expect.poll(async () => JSON.parse(await readFile(path.join(dataset, ".easy-labeling/review-state.json"), "utf8").catch(() => "") || "{}").images?.["이미지 1.jpg"]?.status).toBe("reviewed");
   } finally {
     await app.close();
     await rm(sandbox, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });

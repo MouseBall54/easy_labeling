@@ -413,6 +413,7 @@ export function createEventManagerAdapter(input: {
 
       // The folder ML Platform Studio opened the app with: its class files live next to its images.
       let startupFolder: FileSystemDirectoryHandle | null = null;
+      const isStartupFolderOpen = (): boolean => startupFolder !== null && input.state.session.imageFolderHandle === startupFolder;
       let lastWorkspaceStandbyRetry: (() => void) | null = null;
       const prepareWorkspace = async (options: {
         title: string;
@@ -445,10 +446,14 @@ export function createEventManagerAdapter(input: {
         };
 
         try {
-          await input.fileSystem.loadDefaultClassInfo();
+          // A refresh of the startup folder keeps the class file picked in it.
+          if (!isStartupFolderOpen()) await input.fileSystem.loadDefaultClassInfo();
           await options.loadDataset?.(reportProgress);
-          if (startupFolder && input.state.session.imageFolderHandle === startupFolder) {
+          if (startupFolder && isStartupFolderOpen()) {
+            if (input.state.session.classInfoFolderHandle !== startupFolder) input.state.session.selectedClassFile = null;
             await input.fileSystem.selectClassInfoFolder(Promise.resolve(startupFolder));
+          } else if (startupFolder && input.state.session.classInfoFolderHandle === startupFolder) {
+            await input.fileSystem.loadDefaultClassInfo();
           }
 
           if (automationController) {
