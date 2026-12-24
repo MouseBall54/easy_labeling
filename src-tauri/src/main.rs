@@ -258,6 +258,18 @@ async fn save_library_file(app: AppHandle, window: WebviewWindow, options: SaveL
     Ok(Some(SavedFile { file_path: path.to_string_lossy().into_owned() }))
 }
 
+/// The folder after `--open` on the command line (ML Platform Studio starts the app with it).
+fn open_argument(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<PathBuf> {
+    args.into_iter().skip_while(|arg| arg != "--open").nth(1).map(PathBuf::from)
+}
+
+#[tauri::command]
+async fn startup_folder() -> CommandResult<Option<Entry>> {
+    let Some(folder) = open_argument(std::env::args_os()) else { return Ok(None) };
+    let path = dunce::canonicalize(&folder).map_err(|error| io_error(error, &folder.display().to_string()))?;
+    Ok(Some(entry(path, true)))
+}
+
 #[tauri::command]
 async fn set_document_dirty(dirty: bool) {
     DOCUMENT_DIRTY.store(dirty, Ordering::SeqCst);
@@ -559,6 +571,7 @@ fn main() {
             list_library_files,
             save_library_file,
             set_document_dirty,
+            startup_folder,
             claim_folder,
             fs_read_dir,
             fs_child,
@@ -640,6 +653,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_argument_is_the_folder_after_the_flag() {
+        let parse = |args: &[&str]| open_argument(args.iter().map(std::ffi::OsString::from));
+        assert_eq!(parse(&["app.exe", "--open", "D:\\라벨링 대상"]), Some(PathBuf::from("D:\\라벨링 대상")));
+        assert_eq!(parse(&["app.exe", "--open"]), None);
+        assert_eq!(parse(&["app.exe"]), None);
+    }
 
     #[test]
     fn library_names_are_sanitized_and_sorted_naturally() {

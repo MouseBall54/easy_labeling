@@ -22,6 +22,8 @@ declare global {
     saveEasyLabelingLibraryFile?: (options: EasyLabelingLibraryFileSaveOptions) => Promise<{ filePath: string } | null>;
     easyLabelingDesktop?: {
       setHasUnsavedChanges(hasUnsavedChanges: boolean): void;
+      /** The folder ML Platform Studio started the app with (`--open <folder>`), else null. */
+      startupFolder(): Promise<FileSystemDirectoryHandle | null>;
     };
     /** Desktop (Tauri) only: answers agent calls (src/features/agent/, src-tauri/src/agent.rs). */
     easyLabelingAgentBridge?: {

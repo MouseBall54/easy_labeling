@@ -214,6 +214,10 @@ type WritablePayload = string | Blob | ArrayBuffer | ArrayBufferView;
   window.easyLabelingDesktop = Object.freeze({
     setHasUnsavedChanges(hasUnsavedChanges: boolean) {
       void call("set_document_dirty", { dirty: Boolean(hasUnsavedChanges) });
+    },
+    async startupFolder() {
+      const folder = await call<NativeEntry | null>("startup_folder");
+      return folder && createDirectoryHandle(folder);
     }
   });
 

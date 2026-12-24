@@ -411,6 +411,8 @@ export function createEventManagerAdapter(input: {
         });
       };
 
+      // The folder ML Platform Studio opened the app with: its class files live next to its images.
+      let startupFolder: FileSystemDirectoryHandle | null = null;
       let lastWorkspaceStandbyRetry: (() => void) | null = null;
       const prepareWorkspace = async (options: {
         title: string;
@@ -445,6 +447,9 @@ export function createEventManagerAdapter(input: {
         try {
           await input.fileSystem.loadDefaultClassInfo();
           await options.loadDataset?.(reportProgress);
+          if (startupFolder && input.state.session.imageFolderHandle === startupFolder) {
+            await input.fileSystem.selectClassInfoFolder(Promise.resolve(startupFolder));
+          }
 
           if (automationController) {
             activeStep = "automation";
@@ -2918,10 +2923,14 @@ export function createEventManagerAdapter(input: {
       input.uiManager.syncWorkspaceState?.();
       syncDesktopDirtyState();
       if (automationController) {
-        runAsync(() => prepareWorkspace({
-          title: "Starting Easy Labeling",
-          summary: "Checking saved tools and the matching engine before use."
-        }));
+        runAsync(async () => {
+          await prepareWorkspace({
+            title: "Starting Easy Labeling",
+            summary: "Checking saved tools and the matching engine before use."
+          });
+          startupFolder = await input.windowRef.easyLabelingDesktop?.startupFolder() ?? null;
+          if (startupFolder) await openImageFolder?.(Promise.resolve(startupFolder));
+        });
       }
     }
   };

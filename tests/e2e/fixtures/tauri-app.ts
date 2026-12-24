@@ -18,6 +18,8 @@ export interface DesktopOptions {
   env?: Record<string, string>;
   /** Extra WebView2 (Chromium) switches, e.g. --disable-gpu. */
   browserArgs?: string[];
+  /** Command line arguments, e.g. ["--open", folder]. */
+  args?: string[];
 }
 
 let nextPort = 9400 + Math.floor(Math.random() * 400);
@@ -25,7 +27,7 @@ const throttleFlags = "--disable-renderer-backgrounding --disable-background-tim
 
 export async function launchDesktop(exe: string, sandbox: string, pickDirectories: string[], options: DesktopOptions = {}): Promise<DesktopApp> {
   const port = nextPort++;
-  const child: ChildProcess = spawn(exe, [], {
+  const child: ChildProcess = spawn(exe, options.args ?? [], {
     env: {
       ...process.env,
       // The test window often sits behind others; keep WebView2 from throttling it like a background window.

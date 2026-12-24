@@ -62,6 +62,13 @@ Every change that ships to users bumps `package.json` (patch = fix, minor = back
 - The commit that removed YOLOE from `main` (v3.0.0) is recorded on `track/yoloe26` with `git merge -s ours`, so later merges of `main` bring shared changes without deleting YOLOE. Do not revert or cherry-pick that removal there.
 - Both apps poll the "latest" release of `MouseBall54/easy-labeling-releases`: Easy Labeling reads `latest.json`, the YOLOE-26 app `latest-yoloe.json`. `npm run release:tauri` (main only) copies the current `latest-yoloe.json` into each new release; YOLOE releases are not marked latest and replace only `latest-yoloe.json` on the latest release. Never delete `latest-yoloe.json` from the latest release.
 
+### track/platform
+
+- `track/platform` is the app that ML Platform Studio installs and starts (`task_detection_ml_platform/05_train-studio`). It is `main` plus `--open <folder>` (`src-tauri/src/main.rs`, `easyLabelingDesktop.startupFolder()`) and `src-tauri/tauri.platform.conf.json` (own identifier, no updater). Merge `main` into it; never merge it back.
+- `--open` opens the folder with its own class file, not the shared Class Info folder. Studio reads `label/*.txt`, the class file and `.easy-labeling/review-state.json`, so tell that repository about format changes.
+- Studio's `installer/build.ps1` builds it: `npx tauri build --no-bundle --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.platform.conf.json`. Do not run `npm run release:tauri` here.
+- Check: `npx playwright test tests/e2e/platform-open.spec.ts --project=chromium` after a debug build with `tauri.platform.conf.json`.
+
 ## Verification
 
 Before calling a `src/`, `workers/`, `index.html` or `css/` change done:
