@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -46,10 +47,23 @@ test("--open starts with the folder, its labels and its own class file", async (
     await expect(page.locator("#refreshDatasetBtn")).toBeEnabled();
     await expect.poll(() => page.locator("#loading-overlay").isHidden()).toBe(true);
     await expect(page.locator("#class-file-select")).toHaveValue("label/other.yaml");
+    // Mark reviewed with unsaved boxes: Studio takes the label file of a reviewed image, so it must hold them.
+    await page.evaluate(() => Reflect.get(window, "__easyLabelingTestApi").seedDetectionBoxesForTest(3));
     await page.locator("#taskReviewBtn").click();
     await page.locator("#markReviewedBtn").click();
     // The file appears empty first (created, then written).
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataset, ".easy-labeling/review-state.json"), "utf8").catch(() => "") || "{}").images?.["이미지 1.jpg"]?.status).toBe("reviewed");
+    expect((await readFile(path.join(dataset, "label/이미지 1.txt"), "utf8")).trim().split("\n")).toHaveLength(3);
+
+    // Opening the same folder again (also after Studio restarted) shows this window instead of a second one.
+    const second = spawn(desktopExe, ["--open", dataset], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: path.join(sandbox, "webview2"), EASY_LABELING_TEST_PROFILE_ROOT: path.join(sandbox, "profiles"), EASY_LABELING_AGENT_PIPE: "\\\\.\\pipe\\easy-labeling-agent-test-second" }, stdio: "ignore" });
+    const exited = await Promise.race([
+      new Promise((resolve) => second.once("exit", resolve)),
+      new Promise((resolve) => setTimeout(() => resolve("still running"), 5_000))
+    ]);
+    if (exited === "still running") spawn("taskkill", ["/pid", String(second.pid), "/t", "/f"], { stdio: "ignore" });
+    expect(exited).toBe(0);
+    expect(await loaded()).toEqual(["이미지 1.jpg", 3]);
   } finally {
     await app.close();
     await rm(sandbox, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });

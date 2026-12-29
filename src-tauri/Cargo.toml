@@ -25,3 +25,5 @@ tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"]
 # The WebView2 bindings wry uses, for serving the frontend folder through a virtual host.
 webview2-com = "0.39"
 windows-core = "0.62"
+# Already in the tree through tokio; showing the window that has a folder open (show_open_window).
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }

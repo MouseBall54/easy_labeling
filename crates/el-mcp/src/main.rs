@@ -1364,7 +1364,7 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Mark images as reviewed or as needing review (the image list's Reviewed / Needs review buttons). Default: the current image.",
+        description = "Mark images as reviewed or as needing review (the image list's Reviewed / Needs review buttons). Marking the current image as reviewed saves its unsaved boxes first. Default: the current image.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn set_review_status(

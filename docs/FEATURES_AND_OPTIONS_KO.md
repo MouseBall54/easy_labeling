@@ -185,7 +185,7 @@ SEM/TEM 이미지를 보기 좋게, 또는 경계를 찾기 좋게 가공한 **P
 - `Rescan`: 활성 라벨 폴더의 모든 라벨을 다시 검사한다(저장하지 않은 현재 편집 포함). 데스크톱 앱은 Rust가 파일을 직접 읽어 병렬로 검사한다.
 - 문제 종류: 중복 박스(Duplicate IoU 이상), 너무 작은 박스(Min px 미만), 이미지 밖 박스, 필수 클래스 누락, 빈 라벨. 현재 이미지의 문제를 누르면 해당 박스로 이동한다.
 - `Review queue`: 문제가 있거나 검수가 필요한 이미지를 `Previous` / `Next`로 오간다.
-- `Mark reviewed` / `Mark needs review`: 이미지별 검수 상태. `.easy-labeling/review-state.json`에 저장되고 이미지 목록의 Review 필터에 쓰인다.
+- `Mark reviewed` / `Mark needs review`: 이미지별 검수 상태. 현재 이미지에 저장하지 않은 편집이 있으면 `Mark reviewed`가 먼저 저장하고, 저장하지 못하면 표시하지 않는다. `.easy-labeling/review-state.json`에 저장되고 이미지 목록의 Review 필터에 쓰인다.
 - `Quality rules`: `Min px`, `Duplicate IoU`, `Required classes`(쉼표로 구분). `Save rules and recheck`로 저장하고 다시 검사한다.
 
 ### 5.3 폴더 전체 변경과 백업

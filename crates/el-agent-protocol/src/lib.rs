@@ -27,7 +27,9 @@ pub fn pipe_name(channel: u32) -> String {
             let user = format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default());
             // FNV-1a: a short stable tag, not a secret.
             let hash = user.to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3));
-            format!(r"\\.\pipe\easy-labeling-agent-{hash:016x}")
+            // Not easy-labeling-agent-: an agent set up for a separately installed Easy Labeling must not
+            // reach ML Platform Studio's window, nor the other way round (track/platform).
+            format!(r"\\.\pipe\easy-labeling-platform-agent-{hash:016x}")
         }
     };
     if channel <= 1 {
@@ -116,7 +118,7 @@ mod tests {
     #[test]
     fn pipe_name_is_per_user_and_per_channel() {
         let name = pipe_name(1);
-        assert!(name.starts_with(r"\\.\pipe\easy-labeling-agent"), "{name}");
+        assert!(name.starts_with(r"\\.\pipe\easy-labeling-platform-agent-"), "{name}");
         assert_eq!(pipe_name(0), name);
         assert_eq!(pipe_name(2), format!("{name}-2"));
         assert_eq!(pipe_name(MAX_CHANNEL), format!("{name}-{MAX_CHANNEL}"));

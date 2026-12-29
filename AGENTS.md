@@ -64,7 +64,7 @@ Every change that ships to users bumps `package.json` (patch = fix, minor = back
 
 ### track/platform
 
-- `track/platform` is the app that ML Platform Studio installs and starts (`task_detection_ml_platform/05_train-studio`). It is `main` plus `--open <folder>` (`src-tauri/src/main.rs`, `easyLabelingDesktop.startupFolder()`) and `src-tauri/tauri.platform.conf.json` (own identifier, no updater). Merge `main` into it; never merge it back.
+- `track/platform` is the app that ML Platform Studio installs and starts (`task_detection_ml_platform/05_train-studio`). It is `main` plus `--open <folder>` (`src-tauri/src/main.rs`, `easyLabelingDesktop.startupFolder()`) and `src-tauri/tauri.platform.conf.json` (own identifier, no updater), a window per folder (`--open` with a folder that is already open shows that window, `show_open_window`) and its own agent pipe name (`crates/el-agent-protocol`), so agents set up for a separately installed Easy Labeling and for Studio never meet. Merge `main` into it; never merge it back.
 - `--open` opens the folder with its own class file, not the shared Class Info folder. Studio reads `label/*.txt`, the class file and `.easy-labeling/review-state.json`, so tell that repository about format changes.
 - Studio's `installer/build.ps1` builds it: `npx tauri build --no-bundle --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.platform.conf.json`. Do not run `npm run release:tauri` here.
 - Check: `npx playwright test tests/e2e/platform-open.spec.ts --project=chromium` after a debug build with `tauri.platform.conf.json`.

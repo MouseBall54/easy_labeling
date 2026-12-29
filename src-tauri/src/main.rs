@@ -293,15 +293,16 @@ fn folder_lock_file(path: &Path) -> (u64, PathBuf, String) {
     (key, locks.join(format!("{key:016x}.lock")), folder.display().to_string())
 }
 
-/// Opens a lock file without sharing; Err(true) when another process holds it.
+/// Opens a lock file that others can only read; Err(true) when another process holds it.
 fn open_folder_lock(file: &Path) -> Result<fs::File, bool> {
     use std::os::windows::fs::OpenOptionsExt;
     const ERROR_SHARING_VIOLATION: i32 = 32;
+    const FILE_SHARE_READ: u32 = 1;
     fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
-        .share_mode(0)
+        .share_mode(FILE_SHARE_READ)
         .open(file)
         .map_err(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
 }
@@ -317,22 +318,73 @@ pub(crate) fn folder_open_elsewhere(path: &Path) -> bool {
 }
 
 /// Marks `path` as this window's image folder; false when another Easy Labeling window has it open (saves from both
-/// would overwrite each other's label files). The lock is a temp-folder file opened without sharing, so a window
-/// that closes or crashes releases it with its process.
+/// would overwrite each other's label files). The lock is a temp-folder file others cannot open for writing, so a
+/// window that closes or crashes releases it with its process. It holds the process id (show_open_window).
 #[tauri::command]
 async fn claim_folder(path: String) -> bool {
-    let (key, file, folder) = folder_lock_file(Path::new(&path));
+    claim(Path::new(&path))
+}
+
+fn claim(path: &Path) -> bool {
+    use std::io::Write;
+    let (key, file, folder) = folder_lock_file(path);
     let mut held = FOLDER_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if held.as_ref().is_some_and(|(held_key, lock, _)| *held_key == key && lock.is_some()) {
         return true;
     }
     *held = None;
     let (lock, alone) = match open_folder_lock(&file) {
-        Ok(lock) => (Some(lock), true),
+        Ok(mut lock) => {
+            let _ = lock.set_len(0).and_then(|()| write!(lock, "{}", std::process::id()));
+            (Some(lock), true)
+        }
         Err(taken) => (None, !taken),
     };
     *held = Some((key, lock, folder));
     alone
+}
+
+/// The process whose window has `path` open, or None (an Easy Labeling without `--open` lets nobody read its lock).
+fn folder_owner(path: &Path) -> Option<u32> {
+    fs::read_to_string(folder_lock_file(path).1).ok()?.trim().parse().ok()
+}
+
+/// Brings a process's app window up; nothing happens while it has none yet.
+#[cfg(windows)]
+fn show_window_of(process: u32) {
+    use windows_core::w;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetLastActivePopup, GetWindowThreadProcessId, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+    let mut window = std::ptr::null_mut();
+    loop {
+        let mut owner = 0;
+        // SAFETY: plain window queries; a window that closes meanwhile makes the calls fail.
+        unsafe {
+            window = FindWindowExW(std::ptr::null_mut(), window, w!("Tauri Window").as_ptr(), std::ptr::null());
+            if window.is_null() {
+                return;
+            }
+            GetWindowThreadProcessId(window, &mut owner);
+            if owner == process {
+                if IsIconic(window) != 0 {
+                    ShowWindow(window, SW_RESTORE);
+                }
+                SetForegroundWindow(GetLastActivePopup(window)); // an open dialog, else the window itself
+                return;
+            }
+        }
+    }
+}
+
+/// `--open <folder>` with that folder already open: shows its window; false when this process should open it.
+fn show_open_window(folder: &Path) -> bool {
+    if claim(folder) {
+        return false;
+    }
+    let Some(process) = folder_owner(folder) else { return false }; // the page warns about the second window
+    show_window_of(process);
+    true
 }
 
 // File System Access polyfill commands (see src/platform/tauri-desktop.ts).
@@ -559,6 +611,9 @@ async fn update_on_startup(app: AppHandle) -> tauri_plugin_updater::Result<()> {
 }
 
 fn main() {
+    if open_argument(std::env::args_os()).is_some_and(|folder| show_open_window(&folder)) {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Never answers (WebView2 serves https://app.localhost); registering it makes that origin local.
@@ -660,6 +715,17 @@ mod tests {
         assert_eq!(parse(&["app.exe", "--open", "D:\\라벨링 대상"]), Some(PathBuf::from("D:\\라벨링 대상")));
         assert_eq!(parse(&["app.exe", "--open"]), None);
         assert_eq!(parse(&["app.exe"]), None);
+    }
+
+    #[test]
+    fn a_claimed_folder_names_its_process_and_stays_locked() {
+        let folder = std::env::temp_dir().join(format!("easy-labeling-claim-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(folder_owner(&folder), None);
+        assert!(claim(&folder));
+        assert_eq!(folder_owner(&folder), Some(std::process::id()));
+        assert_eq!(open_folder_lock(&folder_lock_file(&folder).1).err(), Some(true));
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
