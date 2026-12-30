@@ -1683,6 +1683,11 @@ export function createFileSystemAdapter(input: {
       },
 
       async setReviewImageStatus(imagePath: string, status: ReviewImageStatus): Promise<void> {
+        // A reviewed image's label file is what training reads, so the reviewed boxes must be in it.
+        const document = getCurrentDocumentStatus(input.state);
+        if (status === "reviewed" && imagePath === input.state.session.currentImageFile?.name && document && document.revision !== document.savedRevision) {
+          await saveCurrentLabels(false, false);
+        }
         input.state.session.reviewState.images[imagePath] = {
           status,
           reviewedAt: status === "reviewed" ? new Date().toISOString() : null

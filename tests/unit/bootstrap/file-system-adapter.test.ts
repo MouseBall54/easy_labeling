@@ -474,6 +474,44 @@ describe("bootstrap/file-system-adapter", () => {
       expect(state.session.reviewFindings.get(image.name)?.issues[0]?.type).toBe("empty-label");
     } finally { vi.unstubAllGlobals(); }
   });
+  describe("Mark reviewed", () => {
+    const setup = (labelFolder: MockDirectoryHandle | null) => {
+      const folder = new MockDirectoryHandle("images");
+      const state = createInitialAppState();
+      state.session.imageFolderHandle = folder as never;
+      state.session.labelFolderHandle = labelFolder as never;
+      state.session.imageFiles = [new MockFileHandle("a.png", ""), new MockFileHandle("b.png", "")] as never;
+      state.session.currentImageFile = state.session.imageFiles[0]!;
+      const fileSystem = createFileSystemAdapter({ state, windowRef: createWindowRef(folder) as never, tiffRef: null });
+      const deps = createConnectedDeps();
+      deps.canvasController.raw.getLabelsAsYolo.mockReturnValue("1 0.5 0.5 0.2 0.2");
+      fileSystem.connect(deps as never);
+      return { state, fileSystem };
+    };
+
+    it("saves the open image's unsaved boxes first, and only then", async () => {
+      const label = new MockFileHandle("a.txt", "0 0.1 0.1 0.1 0.1");
+      const { state, fileSystem } = setup(new MockDirectoryHandle("label").withFile(label));
+      const text = async () => (await label.getFile()).text();
+      await fileSystem.setReviewImageStatus("a.png", "reviewed");
+      expect(await text()).toBe("0 0.1 0.1 0.1 0.1"); // nothing edited, nothing written
+      markCurrentDocumentDirty(state);
+      await fileSystem.setReviewImageStatus("b.png", "reviewed");
+      await fileSystem.setReviewImageStatus("a.png", "needs-review");
+      expect(await text()).toBe("0 0.1 0.1 0.1 0.1");
+      await fileSystem.setReviewImageStatus("a.png", "reviewed");
+      expect(await text()).toBe("1 0.5 0.5 0.2 0.2");
+      expect(state.session.reviewState.images["a.png"]?.status).toBe("reviewed");
+    });
+
+    it("leaves the status alone when the boxes cannot be saved", async () => {
+      const { state, fileSystem } = setup(null);
+      markCurrentDocumentDirty(state);
+      await expect(fileSystem.setReviewImageStatus("a.png", "reviewed")).rejects.toThrow("Connect a label folder");
+      expect(state.session.reviewState.images["a.png"]).toBeUndefined();
+    });
+  });
+
   describe("incremental review", () => {
     class TestImage {
       width = 100;

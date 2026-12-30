@@ -2,7 +2,7 @@
 name: easylabel-box-refine
 description: Easy Labeling의 현재 이미지에서 박스 경계를 이미지 엣지에 맞추거나(Refine), 규칙으로 클래스를 재분류하거나(Reclass), Refine이 표시한 박스를 검수·승인할 때 사용한다. 여러 이미지를 한꺼번에 Refine/Reclass할 때는 easylabel-folder-batch를 쓴다.
 metadata:
-  tool-version: 3.17.0
+  tool-version: 3.19.1
   permission: W1
 ---
 
@@ -40,7 +40,7 @@ metadata:
    - 실행 전에 `get_refine_settings`의 `reclassRule`이 이 데이터셋의 클래스 규약과 맞는지 확인한다. 맞지 않으면 실행하지 말고 사람에게 묻는다.
 6. 검수한다 — 호출: `review_queue`(`mode: "edge"` 또는 `"reclass"`) → `approve` 또는 `update_boxes`
    - 맞는 박스는 `approve`로 승인하고, 틀린 박스는 `update_boxes`로 고치거나 `undo`로 되돌린다.
-7. 저장하고 상태를 기록한다 — 호출: `save` → `set_review_status`(`"reviewed"` 또는 `"needs-review"`)
+7. 저장하고 상태를 기록한다 — 호출: `save` → `set_review_status`(`"reviewed"` 또는 `"needs-review"`). 현재 이미지를 `"reviewed"`로 표시하면 저장하지 않은 박스가 먼저 저장된다.
    - 검수 상태는 `review-state.json`에 저장된다.
 
 ## 결과 검증
