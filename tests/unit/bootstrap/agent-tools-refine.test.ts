@@ -83,11 +83,11 @@ describe("agent refine tools", () => {
     const written: unknown[] = [];
     const images: Record<string, { status: string }> = {};
     const state = { session: { workflow: "detection", currentImageFile: { name: "a.tif" }, imageFiles: [{ name: "a.tif" }, { name: "b.tif" }], reviewFindings: new Map(), reviewState: { images } } };
-    const fileSystem = { setReviewImageStatus: async (name: string, status: string) => { written.push([name, status]); images[name] = { status }; } };
+    const fileSystem = { setAgentReviews: async (verdicts: Array<{ image: string; passed: boolean; note?: string }>, status: string) => { for (const { image, passed, note } of verdicts) { written.push([image, passed, note]); images[image] = { status }; } } };
     const set = createAgentRefineTools({ state: state as never, fileSystem: fileSystem as never, documentRef: {} as never, refine: () => null, confirm: async () => true, afterEdit: () => undefined });
     expect(await set.set_review_status.run({ status: "reviewed" }, context)).toMatchObject({ images: ["a.tif"], reviewedInFolder: 1, imageCount: 2 });
-    await set.set_review_status.run({ status: "needs-review", images: ["b.tif"] }, context);
-    expect(written).toEqual([["a.tif", "reviewed"], ["b.tif", "needs-review"]]);
+    await set.set_review_status.run({ status: "needs-review", images: ["b.tif"], note: "two boxes unsure" }, context);
+    expect(written).toEqual([["a.tif", true, undefined], ["b.tif", false, "two boxes unsure"]]);
     expect(await codeOf(set.set_review_status.run({ status: "done" }, context))).toBe("invalid_args");
     expect(await codeOf(set.set_review_status.run({ status: "reviewed", images: ["c.tif"] }, context))).toBe("not_found");
   });

@@ -7,6 +7,7 @@ import type { AppState } from "../app/state.js";
 import { AgentToolError, STALE_ID_HINT, createAgentDispatcher, type AgentHost, type AgentRequest, type AgentTool } from "../features/agent/agent-api.js";
 import { ensureAnnotationId, isRectObject, type FabricRectLike } from "../features/canvas/fabric-types.js";
 import { createAgentPanel } from "./agent-panel.js";
+import { createAgentAutoLabelTools } from "./agent-tools-autolabel.js";
 import { createAgentAutoTools } from "./agent-tools-auto.js";
 import { createAgentEditTools } from "./agent-tools-edit.js";
 import { createAgentRefineTools } from "./agent-tools-refine.js";
@@ -161,9 +162,17 @@ export function startAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     afterEdit: () => deps.syncAfterEdit?.(),
     fileSystem: deps.fileSystem
   });
+  const autoLabelTools = createAgentAutoLabelTools({
+    state: deps.state,
+    fileSystem: deps.fileSystem,
+    automation: () => deps.automationAgent?.() ?? null,
+    refine: () => deps.refineAgent?.() ?? null,
+    confirm,
+    afterEdit: () => deps.syncAfterEdit?.()
+  });
   const liveView = () => panel.settings().liveView;
   const segmentationTools = createAgentSegmentationTools({ state: deps.state, canvasController: deps.canvasController, documentRef, afterEdit: () => deps.syncAfterEdit?.(), liveView, fileSystem: deps.fileSystem, confirm, pathOf: (handle) => bridge.pathOf(handle) });
-  const allTools = withStaleIds({ ...stateTools, ...editTools, ...refineTools, ...autoTools, ...segmentationTools }, {
+  const allTools = withStaleIds({ ...stateTools, ...editTools, ...refineTools, ...autoTools, ...autoLabelTools, ...segmentationTools }, {
     rects: () => deps.canvasController.raw.getObjects("rect").filter(isRectObject),
     image: () => (deps.state.session.workflow === "detection" ? deps.state.session.currentImageFile?.name ?? null : null)
   });

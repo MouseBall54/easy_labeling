@@ -1,4 +1,5 @@
 import type { AppState } from "../app/state.js";
+import type { EdgeRules } from "../domain/automation/auto-label.js";
 import { REFINE_SIDES, describeRefineSide, sideParams, type RefineBoxInput, type RefineParams, type RefineRect, type RefineResult } from "../domain/refine/edge-refine.js";
 import { summarizeSideProfile } from "../domain/refine/profile-summary.js";
 
@@ -94,6 +95,8 @@ export interface RefineAgentApi {
    * `only`: image indexes to run (a sample); every image when omitted.
    */
   runFolder(mode: "edge" | "reclass", options: { preset?: string | null; confirm(message: string): Promise<boolean>; dryRun?: boolean; only?: readonly number[]; outliers?: number }): Promise<RefineRunOutcome>;
+  /** Refines boxes of any decoded image, then once more on the result so the confidences describe the final boxes. */
+  refineImage(image: HTMLImageElement, boxes: readonly Omit<RefineBoxInput, "id">[], options: { preset?: string | null; edges?: EdgeRules }): Promise<RefineResult[]>;
   /** Writes a dry run's changes exactly as previewed, after the person allows it. */
   applyFolderPlan(resultId: string, options: { confirm(message: string): Promise<boolean> }): Promise<RefineRunOutcome>;
 }
@@ -1374,6 +1377,20 @@ export function createRefineController(input: {
     },
     runFolder: (mode, options) => withPresets(mode === "edge" ? options.preset : undefined, mode === "reclass" ? options.preset : undefined,
       () => runFolder(mode, options.confirm, { dryRun: options.dryRun, only: options.only, outliers: options.outliers })),
+    refineImage: (image, boxes, options) => withPresets(options.preset, undefined, async () => {
+      if (busy) throw new Error("Refine is busy.");
+      const given = boxes.map((box, index) => ({ ...box, id: String(index) }));
+      const params = paramsFor(given);
+      for (const [classId, rules] of Object.entries(options.edges ?? {})) {
+        const own = params[classId];
+        if (own) params[classId] = { ...own, sideRules: Object.fromEntries(REFINE_SIDES.map((side) => [side, { ...own.sideRules[side], ...rules[side] }])) as RefineParams["sideRules"] };
+      }
+      const source = runConfig().image;
+      await getService().load(image);
+      const first = new Map((await getService().refine(image, given, params, given, source)).map((result) => [result.id, result.box]));
+      const moved = given.map((box) => ({ ...box, ...first.get(box.id) }));
+      return getService().refine(image, moved, params, moved, source);
+    }),
     applyFolderPlan: (resultId, options) => applyFolderPlan(resultId, options.confirm)
   };
 

@@ -268,6 +268,7 @@
                                 <button id="nextReviewIssueBtn" type="button" class="btn btn-primary" title="Next review item">Next <i class="bi bi-chevron-down" aria-hidden="true"></i></button>
                             </div>
                         </div>
+                        <p id="agentVerdict" class="small mt-2 mb-2" hidden></p>
                         <div id="reviewIssueList" class="list-group list-group-flush small mb-2" aria-live="polite"></div>
                         <div class="d-grid gap-2 mb-2">
                             <button id="markReviewedBtn" type="button" class="btn btn-success btn-sm">Mark reviewed</button>
@@ -306,6 +307,7 @@
                             <select id="reviewFilterSelect" class="form-select form-select-sm mt-2" aria-label="Review filter">
                                 <option value="all">Review: All</option>
                                 <option value="needs-review">Review: Needs review</option>
+                                <option value="agent-asks">Review: AI agent asks you</option>
                                 <option value="reviewed">Review: Reviewed</option>
                                 <option value="has-issues">Review: Has issues</option>
                             </select>

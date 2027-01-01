@@ -164,6 +164,7 @@ fn time_limit(tool: &str) -> Duration {
         | "clean_masks"
         | "clean_out_of_bounds"
         | "run_template_matching_folder"
+        | "auto_label_folder"
         | "copy_boxes" => 4 * 3600,
         // Several images' label files (and image sizes) read in the page.
         "analyze_boxes" | "compare_labels" | "compare_masks" | "analyze_masks" | "list_images" => 300,

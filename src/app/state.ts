@@ -66,7 +66,7 @@ export interface AppViewState {
   clearSelectionWhenFilteredHidden: boolean;
   persistFilterStateAcrossImageNavigation: boolean;
   resetFilterStateOnSessionReplacement: boolean;
-  reviewFilter: "all" | "needs-review" | "reviewed" | "has-issues";
+  reviewFilter: "all" | "needs-review" | "agent-asks" | "reviewed" | "has-issues";
   imageStatusFilter: "all" | "labeled" | "unlabeled";
   labelOnlyView: boolean;
   labelOnlyBackground: "black" | "white" | "gray";

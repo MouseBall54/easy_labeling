@@ -95,6 +95,10 @@ export interface AutomationAgentApi {
   runPreset(name: string, options: { apply: boolean }): Promise<AutomationRunOutcome>;
   /** An ad hoc template from a region of the current image (Template Matching Setup's engine, default settings). */
   findSimilar(options: SimilarSearch): Promise<SimilarOutcome>;
+  /** A template cut from a decoded image, for matchImage. */
+  cutTemplate(image: HTMLImageElement, roi: PixelRect): Promise<ImageData>;
+  /** Every match of each template on any decoded image, over `minimumScore` (find_similar's engine; nothing is drawn). */
+  matchImage(image: HTMLImageElement, templates: readonly ImageData[], options: { minimumScore: number; blurKernelSize: number; signal: AbortSignal }): Promise<TemplateMatchCandidate[][]>;
   /** Places a saved layout with its first box's top-left at `anchor` (default: where it was saved), as Apply layout does. */
   applyLayout(name: string, options: { anchor?: PixelPoint; replaceExisting: boolean }): { layout: string; anchor: PixelPoint; annotationIds: string[]; discardedOutOfBounds: number };
   /** Saves boxes of the current image as a layout, as Save layout does (`overwrite` replaces one with that name). */
@@ -1613,6 +1617,34 @@ export function createAutomationController(input: {
       }, async (operation) => { outcome = await runPresetOnCurrentImage(preset, operation, options.apply); });
       if (!outcome) throw new Error("Template automation stopped.");
       return outcome;
+    },
+    async cutTemplate(image, roi) {
+      return prepareAutomationImageData(await pngDataUrlToImageData(cropImageElementToPngDataUrl(image, roi, input.documentRef), input.documentRef));
+    },
+    async matchImage(image, templates, options) {
+      const target = await prepareAutomationTarget(image);
+      const copy = (pixels: ImageData): ImageData => new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height);
+      const stop = (): void => matchingService?.cancelPending();
+      options.signal.addEventListener("abort", stop, { once: true });
+      try {
+        const found: TemplateMatchCandidate[][] = [];
+        for (const template of templates) {
+          throwIfOperationCancelled(options.signal);
+          if (template.width > target.width || template.height > target.height) { found.push([]); continue; }
+          // The worker takes the pixel buffers over, so every match gets its own copy.
+          const result = await matchWithRecovery({
+            target: copy(target), template: copy(template),
+            preprocessing: { ...SIMILAR_PREPROCESSING, blurKernelSize: options.blurKernelSize },
+            matching: { minimumScore: options.minimumScore, searchRoi: null, mode: "accurate" },
+            outputMode: "multiple-detection-boxes",
+            multipleDetection: { ...DEFAULT_MULTIPLE_DETECTION_SETTINGS, classId: "0", maximumDetections: MAX_SIMILAR_MATCHES, paddingX: 0, paddingY: 0 }
+          });
+          found.push([...result.matches]);
+        }
+        return found;
+      } finally {
+        options.signal.removeEventListener("abort", stop);
+      }
     },
     async findSimilar(search) {
       const targetImage = input.state.session.currentImage;

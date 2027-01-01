@@ -1,3 +1,4 @@
+import { agentAsks } from "../features/review/agent-review.js";
 import type { UIManager, UIManagerDeps } from "../app/contracts.js";
 import { createOperationCancelledError } from "../app/operation.js";
 import type { AppState } from "../app/state.js";
@@ -18,6 +19,7 @@ import { isActiveSelectionObject, isRectObject, type FabricRectLike } from "../f
 import { renderLabelClassModalContent } from "../ui/modals.js";
 import { installModalFocusManagement } from "../ui/modal-focus.js";
 import {
+  agentVerdictText,
   bindLabelFilterEvents,
   createClassColorInput,
   renderClassFileSelect,
@@ -688,7 +690,9 @@ export function createUiManagerAdapter(input: {
         }
       } else if (task === "review") {
         const hasIssues = [...input.state.session.reviewFindings.values()].some((finding) => finding.issues.length > 0);
-        input.state.view.reviewFilter = hasIssues ? "has-issues" : "needs-review";
+        // What an AI agent left for the person comes first: that is what they open Review for after its run.
+        const asked = Object.values(input.state.session.reviewState?.images ?? {}).some(agentAsks);
+        input.state.view.reviewFilter = asked ? "agent-asks" : hasIssues ? "has-issues" : "needs-review";
         elements.reviewFilterSelect.value = input.state.view.reviewFilter;
         manager.togglePanel(elements.leftPanel, elements.leftSplitter, elements.expandLeftPanelBtn, false);
         manager.renderImageList();
@@ -1318,8 +1322,14 @@ export function createUiManagerAdapter(input: {
       const finding = imageName ? input.state.session.reviewFindings.get(imageName) : null;
       elements.reviewStatusBadge.textContent = status === "reviewed" ? "Reviewed" : "Needs review";
       elements.reviewStatusBadge.dataset.state = status;
-      elements.markReviewedBtn.disabled = !imageName || status === "reviewed";
-      elements.markNeedsReviewBtn.disabled = !imageName || status === "needs-review";
+      // The person decides over the agent's verdict, so both buttons stay open on it.
+      elements.markReviewedBtn.disabled = !imageName || (status === "reviewed" && !record?.agent);
+      elements.markNeedsReviewBtn.disabled = !imageName || (status === "needs-review" && !record?.agent);
+      const verdict = input.documentRef.getElementById("agentVerdict");
+      if (verdict) {
+        verdict.textContent = agentVerdictText(record);
+        verdict.hidden = !verdict.textContent;
+      }
       elements.reviewMinimumBoxSizeInput.value = String(input.state.session.reviewState.settings.minimumBoxSizePx);
       elements.reviewDuplicateIouInput.value = String(input.state.session.reviewState.settings.duplicateIouThreshold);
       elements.reviewRequiredClassesInput.value = input.state.session.reviewState.settings.requiredClassIds.join(", ");

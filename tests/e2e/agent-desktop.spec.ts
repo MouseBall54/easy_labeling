@@ -282,7 +282,7 @@ test("an MCP agent reads, navigates and captures the open app", async () => {
   const { page, mcp, dataset, errors, close } = await openAgentApp();
   try {
     expect(await mcp.tools()).toEqual([
-      "add_boxes", "analyze_boxes", "analyze_masks", "app_state", "apply_layout", "approve", "arrange_boxes", "boxes_to_masks", "capture_view", "clean_masks", "clean_out_of_bounds", "compare_labels", "compare_masks", "copy_boxes", "create_class_file", "delete_boxes", "detect_boxes", "edit_regions", "find_similar", "get_boxes", "get_classes",
+      "add_boxes", "analyze_boxes", "analyze_masks", "app_state", "apply_layout", "approve", "arrange_boxes", "auto_label_folder", "boxes_to_masks", "capture_view", "clean_masks", "clean_out_of_bounds", "compare_labels", "compare_masks", "copy_boxes", "create_class_file", "delete_boxes", "detect_boxes", "edit_regions", "find_similar", "get_boxes", "get_classes",
       "get_refine_settings", "get_regions", "go_to_image", "inference_status", "list_images", "list_templates", "load_model", "open_folder", "paint_mask", "read_labels",
       "reclass_folder", "redo", "refine_folder", "refine_profile", "remap_classes", "review_folder", "review_queue", "run_inference",
       "run_reclass", "run_refine", "run_template_matching", "run_template_matching_folder", "save", "save_layout", "save_template_preset", "segment_ai", "select_boxes", "set_review_status", "set_workflow", "undo", "update_boxes"
@@ -627,6 +627,65 @@ test("an MCP agent runs Refine, review and folder-wide changes the person allows
     const refinedRows = (await readFile(path.join(dataset, "label/b.txt"), "utf8")).trim().split(/\r?\n/);
     const width = Number(refinedRows[0].split(" ")[3]) * SEM_SIZE.width;
     expect(width).toBeLessThan(loose(0, 0).x1 - loose(0, 0).x0 - 4);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test("an MCP agent labels a folder from an image the person confirmed and hands over the rest", async () => {
+  test.setTimeout(30_000);
+  const { width, height } = SEM_SIZE;
+  const block = Array.from({ length: 64 }, (_, index) => ({ x0: (index % 8) * 64 + 13, y0: Math.floor(index / 8) * 48 + 10 }));
+  const rows = block.map(({ x0, y0 }) => `0 ${(x0 + 19.5) / width} ${(y0 + 15) / height} ${39 / width} ${30 / height}`).join("\n");
+  const { page, mcp, dataset, errors, close } = await openAgentApp({
+    dataset: async (folder) => {
+      for (const [index, name] of ["a", "b", "c"].entries()) await writeFile(path.join(folder, `${name}.png`), grayPng(width, height, 3 + index));
+      await writeFile(path.join(folder, "flat.png"), encodePng(Buffer.alloc(width * height, 90), width, height, 1));
+      await writeFile(path.join(folder, "label/a.txt"), rows);
+    }
+  });
+  try {
+    json(await mcp.call("open_folder", { path: dataset }));
+    await expect.poll(() => testApi<string>(page, "api.getCurrentImageName()")).toBe("a.png");
+    expect(textOf(await mcp.call("auto_label_folder"))).toMatch(/marked reviewed/);
+    // Opening Review goes to the first image with a finding (b.png has no labels yet).
+    await page.locator("#taskReviewBtn").click();
+    await expect.poll(() => testApi<string>(page, "api.getCurrentImageName()")).toBe("b.png");
+    await page.locator("#reviewFilterSelect").selectOption("all");
+    await page.locator("#image-list").getByText("a.png").click();
+    await expect.poll(() => testApi<string>(page, "api.getCurrentImageName()")).toBe("a.png");
+    await page.locator("#markReviewedBtn").click();
+    await expect.poll(async () => json(await mcp.call("list_images")).images[0].review).toBe("reviewed");
+
+    const dry = json(await mcp.call("auto_label_folder"));
+    expect(dry).toMatchObject({ dryRun: true, images: 3, passed: 2, ask: 1, filesToWrite: 2, onExamples: { boxes: 64, found: 64, edgesWithin2px: 64 }, leftAlone: { reviewedByPerson: 1 } });
+    await expect(readFile(path.join(dataset, "label/b.txt"), "utf8")).rejects.toThrow();
+
+    const applied = json(await mcp.call("auto_label_folder", { resultId: dry.resultId }));
+    expect(applied).toMatchObject({ applied: true, files: 2, passed: 2, ask: 1 });
+    expect([...applied.sampleForPerson].sort()).toEqual(["b.png", "c.png"]);
+    const written = (await readFile(path.join(dataset, "label/b.txt"), "utf8")).trim().split(/\r?\n/).map((row) => row.split(" ").map(Number));
+    expect(written).toHaveLength(64);
+    const off = block.map(({ x0, y0 }) => Math.min(...written.map(([, x, y]) => Math.max(Math.abs(x! * width - x0 - 19.5), Math.abs(y! * height - y0 - 15)))));
+    expect(Math.max(...off)).toBeLessThan(2);
+    // The usual save before a folder run may rewrite the number format, never a value.
+    const values = (text: string) => text.trim().split(/\s+/).map((value) => Number(value).toFixed(6));
+    expect(values(await readFile(path.join(dataset, "label/a.txt"), "utf8"))).toEqual(values(rows));
+    await expect(readFile(path.join(dataset, "label/flat.txt"), "utf8")).rejects.toThrow();
+
+    // The list shows what is left for the person; the person's own mark ends the agent's verdict.
+    await page.locator("#taskAnnotateBtn").click();
+    await page.locator("#taskReviewBtn").click();
+    await expect(page.locator("#reviewFilterSelect")).toHaveValue("agent-asks");
+    await expect(page.locator('[data-ui="agent-verdict"]')).toHaveCount(3);
+    await page.screenshot({ path: "test-results/agent-auto-label.png" });
+    await page.locator("#image-list").getByText("b.png").click();
+    await expect(page.locator("#agentVerdict")).toContainText("in the sample for you to check");
+    await page.screenshot({ path: "test-results/agent-auto-label-sample.png" });
+    await page.locator("#markReviewedBtn").click();
+    await expect(page.locator('[data-ui="agent-verdict"]')).toHaveCount(2);
+    await expect.poll(async () => JSON.parse(await readFile(path.join(dataset, ".easy-labeling/review-state.json"), "utf8").catch(() => "{}")).images?.["b.png"]).toMatchObject({ status: "reviewed", checked: "same" });
     expect(errors).toEqual([]);
   } finally {
     await close();

@@ -39,7 +39,7 @@ numbers over images for review. Use one annotationIds sheet for flagged boxes. F
 capture the needed view or region even if there are no boxes yet. Verify edits through numeric results.\n\n\
 Typical flow: find_similar from one good box (or run_template_matching / apply_layout) to add boxes -> run_refine with dryRun \
 to see what would move, then without dryRun (pass the returned annotationIds as the scope) -> review_queue, then one capture_view \
-sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
+sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To label a whole folder from a few images the person confirmed, use auto_label_folder first and work by hand only on what it hands over. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
 get_refine_settings and try dryRun first. For a whole folder, judge by numbers rather than captures: dry-run refine_folder / \
 reclass_folder on a sample (sample: 20), read the summary (flagged share, shift and confidence spreads, outliers), capture only \
 the outliers, adjust, and write the accepted result with its resultId. When the person has reference labels (a folder of \
@@ -566,6 +566,8 @@ struct ReviewStatusArgs {
     status: String,
     #[schemars(description = "Image file names (default: the current image)")]
     images: Option<Vec<String>>,
+    #[schemars(description = "With needs-review: what the person should look at, shown in the app")]
+    note: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -688,6 +690,33 @@ struct TemplateFolderArgs {
     #[schemars(description = "Index of the first image in perImage (default 0)")]
     offset: Option<u32>,
     #[schemars(description = "Images listed in perImage, problems first (default 50)")]
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct AutoLabelFolderArgs {
+    #[schemars(description = "\"examples\" (default): find objects that look like the boxes on images the person marked reviewed. \"labels\": keep the draft boxes already in each image (from a model, say), fit their edges and judge them")]
+    source: Option<String>,
+    #[schemars(description = "Use only these person-reviewed images as examples (default: every one in the folder, at most 10)")]
+    examples: Option<Vec<String>>,
+    #[schemars(description = "Hand an image over when a box edge is less certain than this, 0.3 (default) to 1; higher hands over more images")]
+    min_confidence: Option<f64>,
+    #[schemars(description = "With examples: also relabel images that hold boxes nobody vouched for (default false: they are left alone)")]
+    replace_labels: Option<bool>,
+    #[schemars(description = "Edge preset for fitting the boxes (see get_refine_settings); omit to let it learn the edge search from the person's boxes, \"\" for the per-class settings")]
+    preset: Option<String>,
+    #[schemars(description = "Compute and judge without writing (default true)")]
+    dry_run: Option<bool>,
+    #[schemars(description = "Dry run on this many images spread evenly over the list instead of all")]
+    sample: Option<u32>,
+    #[schemars(description = "Or: dry run on these image file names")]
+    images: Option<Vec<String>>,
+    #[schemars(description = "Write a previous dry run exactly as previewed (the person must allow it)")]
+    result_id: Option<String>,
+    #[schemars(description = "Index of the first image in perImage (default 0)")]
+    offset: Option<u32>,
+    #[schemars(description = "Images listed in perImage, handed-over ones first (default 50)")]
     limit: Option<u32>,
 }
 
@@ -960,7 +989,7 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Images of the open folder in list order: name, box count when known, whether it has labels, and review findings. Pass storage: true for actual output paths and disk state; images selects filenames and enables detailed counts.",
+        description = "Images of the open folder in list order: name, box count when known, whether it has labels, its review status (agentVerdict: passed, sample = passed and drawn for the person to check, or ask with the note; absent = the person decided), and review findings. Pass storage: true for actual output paths and disk state; images selects filenames and enables detailed counts.",
         annotations(read_only_hint = true)
     )]
     async fn list_images(
@@ -1364,7 +1393,7 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Mark images as reviewed or as needing review (the image list's Reviewed / Needs review buttons). Marking the current image as reviewed saves its unsaved boxes first. Default: the current image.",
+        description = "Mark images as reviewed or as needing review (the image list's Reviewed / Needs review buttons). Recorded as your verdict, not as the person's review: reviewed = you checked it and it passed (the person still checks a sample of these), needs-review = the person should look (say why in note). Marking the current image as reviewed saves its unsaved boxes first. Default: the current image.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn set_review_status(
@@ -1484,6 +1513,20 @@ impl EasyLabeling {
         ct: CancellationToken,
     ) -> CallToolResult {
         forward("run_template_matching_folder", to_value(&args), (meta, peer, ct)).await
+    }
+
+    #[tool(
+        description = "Label a whole folder by yourself and split it into images that passed and images the person has to look at. Needs one or two images whose boxes and classes the person confirmed with Mark reviewed: it finds objects that look like those boxes, learns from them how to fit the edges and what the person does with objects at the image border, and checks every image (weak edges, objects at the border, objects that fit two classes, gaps in a row, overlaps). onExamples shows how well it redraws the person's own boxes: if found or edgesWithin2px falls well short of boxes, do not write; ask for a clearer example. Dry run by default: passed / ask counts, the shapes it learned, and per image the boxes and the reasons, with a resultId; pass resultId to write exactly that (the person allows it; originals are backed up under auto-label). Images the person reviewed are never changed, doubtful boxes are kept for the person instead of deleted, and an image where nothing was found keeps its labels. Writing also records the verdict per image and draws a random sample of the passed ones for the person to check; do not mark those reviewed yourself. Use source \"labels\" when a model already drew draft boxes.",
+        annotations(read_only_hint = false, destructive_hint = true)
+    )]
+    async fn auto_label_folder(
+        &self,
+        Parameters(args): Parameters<AutoLabelFolderArgs>,
+        meta: RequestMetaObject,
+        peer: Peer<RoleServer>,
+        ct: CancellationToken,
+    ) -> CallToolResult {
+        forward("auto_label_folder", to_value(&args), (meta, peer, ct)).await
     }
 
     #[tool(
@@ -2007,6 +2050,7 @@ mod tests {
                 "apply_layout",
                 "approve",
                 "arrange_boxes",
+                "auto_label_folder",
                 "boxes_to_masks",
                 "capture_view",
                 "clean_masks",

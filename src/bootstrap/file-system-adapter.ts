@@ -35,6 +35,7 @@ import { isNotFoundError, readFileText, readTextFileByName, writeTextFileByName 
 import { getSubdirectoryHandle } from "../platform/file-system-access.js";
 import { inspectDetectionLabels } from "../features/review/quality.js";
 import { createReviewStateDocument, parseReviewStateDocument } from "../features/review/review-state.js";
+import { drawSample, labelMark, personRecord } from "../features/review/agent-review.js";
 import type { ReviewImageStatus } from "../features/review/types.js";
 import type { ReviewFinding, ReviewSettings } from "../features/review/types.js";
 import { errorText, getNativeBridge, NativeJobCancelledError } from "../platform/native-bridge.js";
@@ -303,7 +304,13 @@ export interface RuntimeFileSystem extends FileSystem {
   loadDefaultClassInfo(): Promise<void>;
   /** Checks images never checked or changed since their check (every image with `all`); false when stopped. */
   refreshReviewFindings(options?: { all?: boolean }): Promise<boolean>;
+  /** The person's Mark reviewed / Mark needs review. */
   setReviewImageStatus(imagePath: string, status: ReviewImageStatus): Promise<void>;
+  /**
+   * The agent's verdicts on images it labelled, as one batch: passed ones get a random sample for the person to
+   * check. `status` is what readers without the agent fields see; folder runs leave it at needs-review.
+   */
+  setAgentReviews(verdicts: ReadonlyArray<{ image: string; passed: boolean; note?: string }>, status?: ReviewImageStatus): Promise<void>;
   updateReviewSettings(settings: ReviewSettings): Promise<void>;
   saveLabels(isAuto?: boolean): Promise<void>;
   saveLabelsWithResult(): Promise<SaveLabelsResult | undefined>;
@@ -1054,6 +1061,14 @@ export function createFileSystemAdapter(input: {
     await writeTextFileByName(reviewDirectory, "review-state.json", `${JSON.stringify(input.state.session.reviewState, null, 2)}\n`);
   };
 
+  /** The image's label file as saved ("" without one). */
+  const readSavedLabel = async (imageName: string): Promise<string> => {
+    const folder = input.state.session.labelFolderHandle;
+    if (!folder) return "";
+    try { return await readTextFileByName(folder as unknown as DirectoryHandleLike, detectionFileName(imageName)); }
+    catch (error) { if (isNotFoundError(error)) return ""; throw error; }
+  };
+
   const currentEditedReviewText = (): string | null => {
     const status = getCurrentDocumentStatus(input.state);
     return input.state.session.workflow === "detection" && status && status.revision !== status.savedRevision && connectedDeps
@@ -1116,7 +1131,8 @@ export function createFileSystemAdapter(input: {
     for (const name of imageNames) {
       reviewQueue.add(name);
       reviewRowCounts.delete(detectionFileName(name)); // its file changed or is unchecked
-      if (reopenReviewed && reviewState.images[name]?.status === "reviewed") {
+      const record = reviewState.images[name];
+      if (reopenReviewed && (record?.status === "reviewed" || record?.agent)) {
         reviewState.images[name] = { status: "needs-review", reviewedAt: null };
         reviewStateChanged = true;
       }
@@ -1689,14 +1705,30 @@ export function createFileSystemAdapter(input: {
         if (status === "reviewed" && imagePath === input.state.session.currentImageFile?.name && document && document.revision !== document.savedRevision) {
           await saveCurrentLabels(false, false);
         }
-        input.state.session.reviewState.images[imagePath] = {
-          status,
-          reviewedAt: status === "reviewed" ? new Date().toISOString() : null
-        };
+        const { images } = input.state.session.reviewState;
+        images[imagePath] = personRecord(images[imagePath], status, new Date().toISOString(), await readSavedLabel(imagePath));
         await persistReviewState();
         if (connectedDeps) {
           (connectedDeps.uiManager as RuntimeUiManager).renderImageList();
         }
+      },
+
+      async setAgentReviews(verdicts, status = "needs-review"): Promise<void> {
+        const document = getCurrentDocumentStatus(input.state);
+        const current = input.state.session.currentImageFile?.name;
+        if (document && document.revision !== document.savedRevision && verdicts.some((verdict) => verdict.passed && verdict.image === current)) {
+          await saveCurrentLabels(false, false);
+        }
+        const now = new Date().toISOString();
+        const sample = drawSample(verdicts.filter((verdict) => verdict.passed).map((verdict) => verdict.image));
+        const { images } = input.state.session.reviewState;
+        for (const { image, passed, note } of verdicts) {
+          images[image] = passed
+            ? { status, reviewedAt: now, agent: sample.has(image) ? "sample" : "passed", batch: now, boxes: labelMark(await readSavedLabel(image)) }
+            : { status: "needs-review", reviewedAt: null, agent: "ask", ...(note ? { note } : {}) };
+        }
+        await persistReviewState();
+        (connectedDeps?.uiManager as RuntimeUiManager | undefined)?.renderImageList();
       },
 
       async updateReviewSettings(settings: ReviewSettings): Promise<void> {

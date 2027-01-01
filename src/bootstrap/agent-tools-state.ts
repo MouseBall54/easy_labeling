@@ -145,10 +145,12 @@ export function createAgentStateTools(deps: AgentStateToolDeps): Record<string, 
       const images = scoped.map((file) => {
         const detection = session.imageWorkflowStatus.get(file.name)?.detection;
         const issues = session.reviewFindings.get(file.name)?.issues ?? [];
+        const review = session.reviewState?.images[file.name];
         return {
           name: file.name,
           labeled: detection ? detection.hasAnnotation : null,
           boxCount: detection ? detection.boxCount : null,
+          ...(review ? { review: review.status, ...(review.agent ? { agentVerdict: review.agent } : {}), ...(review.note ? { note: review.note } : {}) } : {}),
           reviewIssues: issues.map((issue) => ({ type: issue.type, severity: issue.severity, message: issue.message }))
         };
       }).filter((image) => filter === "all"

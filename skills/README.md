@@ -4,9 +4,9 @@
 
 | Skill | 목적 | 대상 툴 버전 | 권한 등급 |
 | --- | --- | --- | --- |
-| easylabel-box-annotate | 현재 이미지에 YOLO 박스를 만들고 빠진 박스·중복 정리 | v3.17.0 | W1 |
-| easylabel-box-refine | 현재 이미지 박스 경계 보정(Refine), 재분류(Reclass), 검수 | v3.17.0 | W1 |
-| easylabel-folder-batch | 폴더 전체 라벨 변경(dry run → 보고 → 승인 → 적용) | v3.17.0 | W2 |
+| easylabel-box-annotate | 현재 이미지에 YOLO 박스를 만들고 빠진 박스·중복 정리 | v3.21.0 | W1 |
+| easylabel-box-refine | 현재 이미지 박스 경계 보정(Refine), 재분류(Reclass), 검수 | v3.21.0 | W1 |
+| easylabel-folder-batch | 폴더 자동 라벨링과 폴더 전체 라벨 변경(dry run → 보고 → 승인 → 적용) | v3.21.0 | W2 |
 | easylabel-template-preset | 박스 배치를 레이아웃·템플릿 프리셋으로 저장하고 검증 | v3.17.0 | W1 |
 | easylabel-mask-annotate | Segmentation 마스크 만들기와 정리 | v3.17.0 | W1 (폴더 정리 W2) |
 | easylabel-label-check | 측정 전 라벨 품질 점검, 정답 대비 채점 | v3.17.0 | R |

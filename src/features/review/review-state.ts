@@ -43,7 +43,12 @@ function normalizeImages(value: unknown): Record<string, ReviewImageRecord> {
     }
     return [[imagePath, {
       status: source.status,
-      reviewedAt: typeof source.reviewedAt === "string" ? source.reviewedAt : null
+      reviewedAt: typeof source.reviewedAt === "string" ? source.reviewedAt : null,
+      ...(source.agent === "passed" || source.agent === "sample" || source.agent === "ask" ? { agent: source.agent } : {}),
+      ...(typeof source.note === "string" ? { note: source.note } : {}),
+      ...(typeof source.batch === "string" ? { batch: source.batch } : {}),
+      ...(Array.isArray(source.boxes) && source.boxes.every((value) => typeof value === "number") ? { boxes: source.boxes as number[] } : {}),
+      ...(source.checked === "same" || source.checked === "fixed" ? { checked: source.checked } : {})
     } satisfies ReviewImageRecord]];
   }));
 }

@@ -25,7 +25,7 @@ Easy Labeling의 화면과 기능, 주요 옵션이 실제로 어떻게 동작�
 - `Open Dataset`으로 이미지 폴더를 고른다. 업로드 서버는 없고, 브라우저(또는 데스크톱 앱)가 폴더를 직접 읽고 쓴다.
 - Detection 라벨은 `<이미지 폴더>/label/`, Segmentation 마스크는 `<이미지 폴더>/mask/`를 쓴다. 라벨 폴더가 없으면 만들지 묻는다.
 - 새로고침 버튼은 데이터셋을 다시 읽는다.
-- 이미지 목록: 이름 검색, 상태 필터 버튼(All → Labeled → Unlabeled), Review 필터(All / Needs review / Reviewed / Has issues), 이미지별 박스 수.
+- 이미지 목록: 이름 검색, 상태 필터 버튼(All → Labeled → Unlabeled), Review 필터(All / Needs review / AI agent asks you / Reviewed / Has issues), 이미지별 박스 수.
 - 이미지 이동: 상단 화살표 또는 `A` / `D`. 데스크톱 앱은 다음 이미지를 미리 읽어 둔다.
 
 ### 2.2 라벨 폴더 탭
@@ -186,6 +186,7 @@ SEM/TEM 이미지를 보기 좋게, 또는 경계를 찾기 좋게 가공한 **P
 - 문제 종류: 중복 박스(Duplicate IoU 이상), 너무 작은 박스(Min px 미만), 이미지 밖 박스, 필수 클래스 누락, 빈 라벨. 현재 이미지의 문제를 누르면 해당 박스로 이동한다.
 - `Review queue`: 문제가 있거나 검수가 필요한 이미지를 `Previous` / `Next`로 오간다.
 - `Mark reviewed` / `Mark needs review`: 이미지별 검수 상태. 현재 이미지에 저장하지 않은 편집이 있으면 `Mark reviewed`가 먼저 저장하고, 저장하지 못하면 표시하지 않는다. `.easy-labeling/review-state.json`에 저장되고 이미지 목록의 Review 필터에 쓰인다.
+- AI 에이전트의 판정(데스크톱): 에이전트가 자동 라벨링한 이미지는 목록에 표시가 붙고(통과, 사람이 볼 표본, 사람에게 넘김), 이미지를 열면 판정과 이유가 `Mark reviewed` 위에 나온다. 사람이 볼 이미지가 있으면 Review를 열 때 필터가 `Review: AI agent asks you`로 맞춰진다. 사람이 `Mark reviewed`나 `Mark needs review`를 누르면 에이전트의 판정은 사라지고 사람의 판정이 남는다. 에이전트가 통과시킨 이미지는 사람이 확인하기 전까지 `Needs review`다.
 - `Quality rules`: `Min px`, `Duplicate IoU`, `Required classes`(쉼표로 구분). `Save rules and recheck`로 저장하고 다시 검사한다.
 
 ### 5.3 폴더 전체 변경과 백업
@@ -705,7 +706,7 @@ Padding 적용 후 박스가 이미지 경계를 벗어나면 후보 자체가 �
 
 ## 11. AI 에이전트 연동 (데스크톱)
 
-데스크톱 앱에는 MCP 서버 `easy-labeling-mcp.exe`가 함께 설치되어, AI 에이전트(Claude Code, Claude Desktop, Codex, Cursor 등)가 열려 있는 앱 창을 도구로 조종할 수 있다. 박스 읽기·편집, Refine/Reclass와 검수, 템플릿 매칭과 레이아웃, YOLO 추론을 앱의 버튼과 같은 경로로 실행하고, 호출 하나가 Undo 한 단계다. 폴더 전체 변경은 사람이 승인해야 하고, 하단의 Stop으로 언제든 멈춘다. MCP 패널의 `Live view`를 켜면 에이전트가 추가한 박스가 하나씩 나타나고, Segmentation의 AI 결과는 찾는 대로 마스크에 그려진다(결과와 Undo는 같음). 창마다 에이전트 채널이 하나씩 있어(처음 창 1, 다음 창부터 비어 있는 2~8번, MCP 패널 `Channel`에서 바꿈), 창을 여러 개 띄워 에이전트를 창마다 따로 붙일 수 있다. MCP 패널의 `Channels`에는 떠 있는 창마다 채널, 열린 폴더, 붙어 있는 에이전트가 한 줄씩 나오고(마우스를 올리면 전체 경로와 마지막 호출), 한 창에 에이전트가 둘 이상이면 경고가 뜬다. 다른 창이 이미 연 폴더를 열면 저장이 서로 덮어쓴다는 알림이 뜬다. 연결 방법과 도구 목록은 [AGENT_MCP_GUIDE_KO.md](AGENT_MCP_GUIDE_KO.md)에 있다.
+데스크톱 앱에는 MCP 서버 `easy-labeling-mcp.exe`가 함께 설치되어, AI 에이전트(Claude Code, Claude Desktop, Codex, Cursor 등)가 열려 있는 앱 창을 도구로 조종할 수 있다. 박스 읽기·편집, Refine/Reclass와 검수, 템플릿 매칭과 레이아웃, 사람이 확인한 이미지를 예시로 한 폴더 자동 라벨링, YOLO 추론을 앱의 버튼과 같은 경로로 실행하고, 호출 하나가 Undo 한 단계다. 폴더 전체 변경은 사람이 승인해야 하고, 하단의 Stop으로 언제든 멈춘다. MCP 패널의 `Live view`를 켜면 에이전트가 추가한 박스가 하나씩 나타나고, Segmentation의 AI 결과는 찾는 대로 마스크에 그려진다(결과와 Undo는 같음). 창마다 에이전트 채널이 하나씩 있어(처음 창 1, 다음 창부터 비어 있는 2~8번, MCP 패널 `Channel`에서 바꿈), 창을 여러 개 띄워 에이전트를 창마다 따로 붙일 수 있다. MCP 패널의 `Channels`에는 떠 있는 창마다 채널, 열린 폴더, 붙어 있는 에이전트가 한 줄씩 나오고(마우스를 올리면 전체 경로와 마지막 호출), 한 창에 에이전트가 둘 이상이면 경고가 뜬다. 다른 창이 이미 연 폴더를 열면 저장이 서로 덮어쓴다는 알림이 뜬다. 연결 방법과 도구 목록은 [AGENT_MCP_GUIDE_KO.md](AGENT_MCP_GUIDE_KO.md)에 있다.
 
 ## 12. 용어 정리
 

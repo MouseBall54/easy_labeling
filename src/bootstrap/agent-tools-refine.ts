@@ -318,8 +318,9 @@ export function createAgentRefineTools(deps: AgentRefineToolDeps): Record<string
         if (!names.length) throw new AgentToolError("no_image", "No image is shown; give images.");
         const missing = names.filter((name) => !state.session.imageFiles.some((file) => file.name === name));
         if (missing.length) throw new AgentToolError("not_found", `No image named ${missing.slice(0, 5).join(", ")} in the open folder.`);
-        // The Reviewed / Needs review buttons' function, one review-state.json write per image.
-        for (const name of names) await deps.fileSystem.setReviewImageStatus(name, status);
+        // Recorded as the agent's verdict, never as the person's: Studio has the person check a sample of these.
+        const note = optionalArg(args, "note", "string");
+        await deps.fileSystem.setAgentReviews(names.map((image) => ({ image, passed: status === "reviewed", ...(note ? { note } : {}) })), status);
         const images = state.session.reviewState.images;
         return { status, images: names, reviewedInFolder: state.session.imageFiles.filter((file) => images[file.name]?.status === "reviewed").length, imageCount: state.session.imageFiles.length };
       }

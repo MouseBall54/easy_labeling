@@ -13,6 +13,16 @@ export interface ReviewSettings {
 export interface ReviewImageRecord {
   status: ReviewImageStatus;
   reviewedAt: string | null;
+  /** The AI agent's own verdict (absent: the person decided). sample = passed, and drawn for the person to check. */
+  agent?: "passed" | "sample" | "ask";
+  /** Why the agent asks. */
+  note?: string;
+  /** The images the agent passed in one go; the sample is counted per batch. */
+  batch?: string;
+  /** labelMark() of the boxes the agent passed. */
+  boxes?: number[];
+  /** The person looked at an image the agent had passed: left as it was, or changed. */
+  checked?: "same" | "fixed";
 }
 
 export interface ReviewStateDocument {

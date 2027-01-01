@@ -5,7 +5,8 @@ import { UNLABELED_FILTER_KEY } from "./filter-state.js";
 import { getColorForClass } from "../features/canvas/colors.js";
 import type { ClassFileRow } from "../domain/class-files.js";
 import { classFilePath } from "../features/classes/class-file-service.js";
-import type { ReviewFinding, ReviewStateDocument } from "../features/review/types.js";
+import { agentAsks } from "../features/review/agent-review.js";
+import type { ReviewFinding, ReviewImageRecord, ReviewStateDocument } from "../features/review/types.js";
 import { isThumbnailableFileName, THUMBNAIL_SIZE_PX } from "./image-thumbnails.js";
 
 export const CREATE_NEW_CLASS_FILE_VALUE = "__CREATE_NEW__";
@@ -19,7 +20,7 @@ export interface ImageListRenderInput {
   searchTerm: string;
   showLabeled: boolean;
   showUnlabeled: boolean;
-  reviewFilter?: "all" | "needs-review" | "reviewed" | "has-issues";
+  reviewFilter?: "all" | "needs-review" | "agent-asks" | "reviewed" | "has-issues";
   reviewState?: ReviewStateDocument;
   reviewFindings?: Map<string, ReviewFinding>;
   onImageClick?: (file: FileHandle) => void;
@@ -137,6 +138,19 @@ function deriveWorkflowBadge(status: ImageWorkflowStatus | undefined, workflow: 
   };
 }
 
+const AGENT_MARK = {
+  ask: { icon: "bi-person-raised-hand text-warning", text: "AI agent asks you to check this image" },
+  sample: { icon: "bi-clipboard-check text-primary", text: "AI agent passed this image; it is in the sample for you to check" },
+  passed: { icon: "bi-robot text-muted", text: "AI agent passed this image" }
+};
+
+/** What the agent decided about an image, with its reason; "" when the person decided. */
+export function agentVerdictText(record: ReviewImageRecord | undefined): string {
+  if (!record?.agent) return "";
+  const { text } = AGENT_MARK[record.agent];
+  return record.note ? `${text}: ${record.note}` : text;
+}
+
 export function renderImageList(input: ImageListRenderInput): FileHandle[] {
   const normalizedSearchTerm = input.searchTerm.toLowerCase();
   const reviewFilter = input.activeWorkflow === "detection" ? input.reviewFilter ?? "all" : "all";
@@ -156,6 +170,9 @@ export function renderImageList(input: ImageListRenderInput): FileHandle[] {
       const reviewStatus = reviewImages[file.name]?.status ?? "needs-review";
       const finding = reviewFindings.get(file.name);
       if (reviewFilter === "needs-review" && reviewStatus !== "needs-review") {
+        return false;
+      }
+      if (reviewFilter === "agent-asks" && !agentAsks(reviewImages[file.name])) {
         return false;
       }
       if (reviewFilter === "reviewed" && reviewStatus !== "reviewed") {
@@ -221,6 +238,18 @@ export function renderImageList(input: ImageListRenderInput): FileHandle[] {
       count.title = boxCount === undefined ? "Labels not checked yet" : `${boxCount} detection boxes`;
       count.textContent = boxCount === undefined ? "…" : String(boxCount);
       item.appendChild(count);
+    }
+
+    const record = input.activeWorkflow === "detection" ? reviewImages[file.name] : undefined;
+    if (record?.agent) {
+      const mark = document.createElement("i");
+      mark.className = `bi ${AGENT_MARK[record.agent].icon} ms-1`;
+      mark.dataset.ui = "agent-verdict";
+      mark.dataset.agent = record.agent;
+      mark.title = agentVerdictText(record);
+      mark.setAttribute("role", "img");
+      mark.setAttribute("aria-label", mark.title);
+      item.appendChild(mark);
     }
 
     if (input.activeWorkflow === "detection" && finding?.issues.length) {

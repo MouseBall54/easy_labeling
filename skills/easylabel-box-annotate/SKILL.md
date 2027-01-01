@@ -2,7 +2,7 @@
 name: easylabel-box-annotate
 description: Easy Labeling 앱의 현재 이미지에 Detection(YOLO) 박스를 새로 만들거나, 빠진 박스를 채우거나, 중복·잘못된 박스를 고칠 때 사용한다. 한 장 단위 작업이며, 폴더 전체 변경은 easylabel-folder-batch를 쓴다.
 metadata:
-  tool-version: 3.17.0
+  tool-version: 3.21.0
   permission: W1
 ---
 
@@ -15,7 +15,7 @@ metadata:
 - 이럴 때 쓴다: 빈 이미지에 박스를 처음 만들 때, 빠진 박스를 채울 때, 중복·크기 이상·줄 이탈 박스를 고칠 때.
 - 이럴 때는 쓰지 않는다:
   - 박스 경계를 엣지에 맞추거나 클래스를 재분류할 때: easylabel-box-refine
-  - 여러 이미지를 한꺼번에 바꿀 때: easylabel-folder-batch
+  - 여러 이미지를 한꺼번에 라벨링하거나 바꿀 때: easylabel-folder-batch(`auto_label_folder`)
   - 같은 배치를 다른 이미지에 재사용할 프리셋을 만들 때: easylabel-template-preset
   - 마스크 작업: easylabel-mask-annotate
 
@@ -43,7 +43,7 @@ metadata:
 4. 숫자로 점검한다 — 호출: `analyze_boxes`
    - 크기 이상치, 줄·열 이탈, `overlap`(중복 의심), `missing`(빠진 자리)을 본다.
 5. 고친다.
-   - 빠진 자리: `missing`의 중심과 크기로 `add_boxes`를 호출하고, 새 id에 `run_refine`을 실행한다. Refine 뒤 confidence가 0.3 미만인 박스는 그 자리에 엣지가 없다는 뜻이니 `delete_boxes`로 지운다.
+   - 빠진 자리: `missing`의 중심과 크기로 `add_boxes`를 호출하고, 새 id에 `run_refine`을 실행한다. Refine 뒤 confidence가 0.3 미만인 박스는 그 자리에 엣지가 없다는 뜻이니 `delete_boxes`로 지운다. 이 기준은 `missing` 자리에 방금 추가한 박스에만 쓴다. 이미 있던 박스는 물체가 흐린 것일 수 있으니 지우지 말고 사람에게 넘긴다(`set_review_status` `"needs-review"`와 `note`).
    - 중복이나 잘못된 박스: `delete_boxes` 또는 `update_boxes`에 `where` 조건(클래스, 크기, 영역)을 준다. id 목록보다 조건을 우선한다.
    - 줄이 어긋난 규칙 배열: 그 클래스에 `arrange_boxes`(`alignRowCenters`, `alignColumnCenters`, 엇갈린 행은 `alignRowSetColumnCenters`)를 실행한 뒤 `analyze_boxes`를 다시 본다.
 6. 저장한다 — 호출: `list_images {"storage": true, "images": ["<파일명>"]}` → `save`

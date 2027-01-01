@@ -510,6 +510,23 @@ describe("bootstrap/file-system-adapter", () => {
       await expect(fileSystem.setReviewImageStatus("a.png", "reviewed")).rejects.toThrow("Connect a label folder");
       expect(state.session.reviewState.images["a.png"]).toBeUndefined();
     });
+
+    it("records the agent's verdicts apart from the person's, and what the person's check changed", async () => {
+      const label = new MockFileHandle("b.txt", "0 0.1 0.1 0.1 0.1");
+      const { state, fileSystem } = setup(new MockDirectoryHandle("label").withFile(new MockFileHandle("a.txt", "0 0.1 0.1 0.1 0.1")).withFile(label));
+      const { images } = state.session.reviewState;
+      await fileSystem.setAgentReviews([{ image: "a.png", passed: false, note: "3 weak" }, { image: "b.png", passed: true }]);
+      expect(images["a.png"]).toEqual({ status: "needs-review", reviewedAt: null, agent: "ask", note: "3 weak" });
+      expect(images["b.png"]).toMatchObject({ status: "needs-review", agent: "sample", boxes: [1, 0.4, 0.04] });
+      await fileSystem.setReviewImageStatus("b.png", "reviewed");
+      expect(images["b.png"]).toMatchObject({ status: "reviewed", checked: "same" });
+      expect(images["b.png"]?.agent).toBeUndefined();
+      await fileSystem.setAgentReviews([{ image: "b.png", passed: true }], "reviewed");
+      expect(images["b.png"]).toMatchObject({ status: "reviewed", agent: "sample" });
+      await (await label.createWritable()).write("0 0.2 0.1 0.1 0.1");
+      await fileSystem.setReviewImageStatus("b.png", "reviewed");
+      expect(images["b.png"]?.checked).toBe("fixed");
+    });
   });
 
   describe("incremental review", () => {

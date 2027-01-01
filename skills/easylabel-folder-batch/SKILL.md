@@ -1,8 +1,8 @@
 ---
 name: easylabel-folder-batch
-description: Easy Labeling에서 열린 폴더의 모든(또는 여러) 이미지의 라벨 파일을 한꺼번에 바꿀 때 사용한다. 폴더 Refine, 폴더 Reclass, 클래스 번호 재매핑, 이미지 밖 박스 정리, 템플릿 매칭 배치, 박스 복사, 모든 이미지 추론이 해당한다. 반드시 sample dry run 요약을 사람에게 보고하고 승인을 받은 뒤 적용한다.
+description: Easy Labeling에서 열린 폴더의 모든(또는 여러) 이미지의 라벨 파일을 한꺼번에 만들거나 바꿀 때 사용한다. 사람이 확인한 이미지를 예시로 한 폴더 자동 라벨링, 폴더 Refine, 폴더 Reclass, 클래스 번호 재매핑, 이미지 밖 박스 정리, 템플릿 매칭 배치, 박스 복사, 모든 이미지 추론이 해당한다. 반드시 sample dry run 요약을 사람에게 보고하고 승인을 받은 뒤 적용한다.
 metadata:
-  tool-version: 3.17.0
+  tool-version: 3.21.0
   permission: W2
 ---
 
@@ -13,6 +13,7 @@ metadata:
 
 ## 사용 시점
 - 이럴 때 쓴다:
+  - 라벨이 없는 폴더를 스스로 라벨링하고 사람이 볼 이미지를 골라내기: `auto_label_folder`
   - 폴더 전체 박스 경계 보정: `refine_folder`
   - 규칙으로 폴더 전체 재분류: `reclass_folder`
   - 클래스 번호 일괄 변경: `remap_classes`
@@ -30,6 +31,18 @@ metadata:
 - 클래스 번호의 의미는 데이터셋마다 다르다. `get_classes`로 확인하고, 재매핑이나 재분류 규칙이 이 데이터셋에 맞는지 사람에게 확인받는다.
 - Refine/Reclass를 돌릴 때는 `get_refine_settings`로 클래스별 설정과 프리셋을 확인한다.
 - 엔진 차이: 데스크톱 앱의 `refine_folder`는 8-bit 그레이 TIFF와 PNG를 Rust 배치로, JPEG 등 나머지 이미지는 TS 경로로 한 장씩 처리한다. 라벨 쓰기와 백업은 Rust가 한 번에 처리하고, 실패하거나 멈추면 파일을 원래대로 돌린다.
+
+## 폴더 자동 라벨링 (`auto_label_folder`)
+1. `list_images`에서 사람이 확인한 이미지(`review: "reviewed"`이고 `agentVerdict`가 없음)를 찾는다. 없으면 대표 이미지 한두 장을 easylabel-box-annotate로 라벨링해 `save`하고, 사람에게 박스와 CLASS를 확인해 `Mark reviewed`를 눌러 달라고 한다. 에이전트가 대신 표시한 것은 예시로 쓰이지 않는다.
+2. 미리 본다. 호출: `auto_label_folder`(폴더가 크면 `sample: 20` 먼저)
+   - `onExamples`: `found`나 `edgesWithin2px`가 `boxes`보다 많이 적으면 멈추고 더 뚜렷한 예시를 부탁한다.
+   - `shapesNotUsed`, `edgesHardToFind`: 배우지 못한 모양과 찾기 어려운 변이다. 사람에게 알린다.
+   - `perImage`의 `reasons`: 넘긴 이유. 대부분 같은 이유면 예시를 한 장 더 확인받는 것이 가장 빠르다. `minConfidence`를 낮춰 통과시킬 수는 없다.
+   - `leftAlone.alreadyLabelled`: 누가 그렸는지 모르는 박스가 있어 건드리지 않은 이미지. 덮어써도 되는지 사람에게 묻고 `replaceLabels: true`를 준다.
+   - 모델이 그린 초안이 이미 있으면 `source: "labels"`로 경계를 맞추고 판정만 한다.
+3. 통과 수, 넘긴 수와 이유를 보고하고 승인을 받은 뒤 `resultId`로 적용한다.
+4. 넘긴 이미지(`agentVerdict: "ask"`)를 한 장씩 본다. 고칠 수 있으면 고치고 `save`한 뒤 `set_review_status` `"reviewed"`로 남긴다(사람이 볼 표본에 들어간다). 판단이 서지 않으면 `note`에 물어볼 것을 적어 사람에게 남긴다.
+5. 사람에게 `Review: AI agent asks you`에 모인 이미지를 확인해 달라고 한다. 표본(`agentVerdict: "sample"`)은 사람이 확인하는 것이므로 에이전트가 표시를 바꾸지 않는다.
 
 ## 절차
 1. 표본으로 미리 본다 — 호출: 해당 툴에 `dryRun: true`(기본값)와 `sample: 20`(또는 `images`)
@@ -60,6 +73,8 @@ metadata:
 ## 흔한 실패와 대응
 | 증상 | 원인 | 대응 |
 | --- | --- | --- |
+| `auto_label_folder`가 확인된 이미지가 없다고 한다 | 사람이 `Mark reviewed`를 누른 이미지가 없다 | 대표 이미지 한두 장을 사람에게 확인받는다 |
+| 통과가 0장이다 | 예시와 크기나 밝기가 다르거나 경계가 흐리다 | `reasons`를 읽고, 다른 모습의 이미지를 예시로 더 확인받는다. 화질이 나쁜 이미지는 넘기는 것이 맞다 |
 | `declined` | 승인 창 거절, Stop, MCP 패널의 Folder-wide changes = Block | 메시지의 이유를 사람에게 전한다. 다시 시도하려면 사람의 지시를 받는다 |
 | `resultId` 적용이 거절된다 | dry run 뒤 라벨 파일이 바뀌었다(저장 등) | 전체 dry run을 다시 하고 새 `resultId`로 적용한다 |
 | 승인 창이 안 보인다 / `timeout` | 다른 창 뒤에 대화상자가 떠 있다. 창이 여럿이면 승인 창도 창마다 뜬다 | 사람에게 창 제목과 폴더 경로를 확인해 달라고 요청한다 |
@@ -71,6 +86,7 @@ metadata:
   - 앱이 백업을 남긴다. 라벨은 `label/.easy-labeling/` 아래, 마스크는 `mask/.easy-labeling/` 아래에 남는다.
   - undo로는 되돌릴 수 없고, 되돌리려면 백업에서 복원해야 한다.
 - 절대 금지:
+  - 사람이 볼 표본을 에이전트가 확인한 것으로 표시하지 않는다.
   - dry run 요약을 보고하지 않고 적용하지 않는다.
   - 승인 창, Stop, MCP 패널 권한을 우회하지 않는다.
   - 백업 폴더를 지우거나 고치지 않는다.
