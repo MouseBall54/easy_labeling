@@ -317,7 +317,6 @@ function createElements() {
     nextImageBtn: new FakeElement("button"),
     saveLabelsBtn: new FakeElement("button"),
     headerDocumentStatus: new FakeElement("div"),
-    documentStatus: new FakeElement("div"),
     statusImageInfo: new FakeElement("div"),
     statusAnnotationInfo: new FakeElement("div"),
     statusMode: new FakeElement("div"),

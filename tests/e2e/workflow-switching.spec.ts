@@ -251,8 +251,8 @@ test("workflow switching keeps workflow-specific panels and state coherent", asy
     await expect(page.locator("#left-panel")).toHaveClass(/mobile-open/);
     await expect(page.locator("#right-panel")).not.toHaveClass(/mobile-open/);
     await expect(page.locator("#detectionReviewWorkspace")).toBeVisible();
-    await expect(page.locator("#left-panel [data-ui=\"review-controls\"]")).toBeVisible();
-    await expect(page.locator("#right-panel [data-ui=\"review-controls\"]")).toHaveCount(0);
+    await expect(page.locator("#right-panel [data-ui=\"review-controls\"]")).toBeVisible();
+    await expect(page.locator("#left-panel [data-ui=\"review-controls\"]")).toHaveCount(0);
     await page.locator("#taskAnnotateBtn").click();
     await page.locator(width === 800 ? 'label[for="drawMode"]' : 'label[for="editMode"]').click();
     await expect(page.locator("#left-panel")).not.toHaveClass(/mobile-open/);

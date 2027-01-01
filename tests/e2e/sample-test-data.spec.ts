@@ -326,10 +326,10 @@ test("bundled sample test loads labeled cars and applies the prepared template l
     const api = Reflect.get(window, "__easyLabelingTestApi") as { getRectCount?: () => number } | undefined;
     return api?.getRectCount?.() ?? -1;
   })).toBe(207);
-  await expect(page.locator("#documentStatus")).toContainText("Unsaved changes");
+  await expect(page.locator("#headerDocumentStatus")).toContainText("Unsaved changes");
   await page.locator("#taskAnnotateBtn").click();
   await page.locator("#saveLabelsBtn").click();
-  await expect(page.locator("#documentStatus")).toContainText("Saved");
+  await expect(page.locator("#headerDocumentStatus")).toContainText("Saved");
 
   expect(runtimeErrors).toEqual([]);
 });

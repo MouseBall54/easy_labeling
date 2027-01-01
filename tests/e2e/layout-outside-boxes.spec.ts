@@ -109,6 +109,7 @@ for (const count of [6, 5000]) test(`both Layout Apply buttons preserve ${count}
     const secondBeforeCleanup = await readFile(path.join(labels, "second.txt"), "utf8");
     expect(beforeCleanup.trim().split("\n")).toHaveLength(count + 1);
     page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#moreActionsBtn").click();
     await page.locator("#removeOutsideBoxesBtn").click();
     await expect.poll(rectCount).toBe(count - 4);
     await expect(page.locator("#activeOperationPanel")).toBeHidden();

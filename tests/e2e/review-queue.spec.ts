@@ -19,8 +19,8 @@ test("review workspace filters quality findings, selects an affected box, naviga
   await expect(page.locator("#activeOperationPanel")).toBeHidden();
   await expect(page.locator(".app-workspace")).toHaveAttribute("data-active-task", "review");
   await expect(page.locator("#detectionReviewWorkspace")).toBeVisible();
-  await expect(page.locator("#left-panel [data-ui=\"review-controls\"]")).toBeVisible();
-  await expect(page.locator("#right-panel [data-ui=\"review-controls\"]")).toHaveCount(0);
+  await expect(page.locator("#right-panel [data-ui=\"review-controls\"]")).toBeVisible();
+  await expect(page.locator("#left-panel [data-ui=\"review-controls\"]")).toHaveCount(0);
   await expect(page.locator("#inspectorTitle")).toHaveText("Annotation Inspector");
   await expect(page.locator("#reviewFilterSelect")).toHaveValue("has-issues");
   await page.locator('#detectionReviewWorkspace [data-ui="review-controls"] summary').click();
@@ -73,9 +73,10 @@ test("review workspace filters quality findings, selects an affected box, naviga
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   for (let step = 0; step < 15; step += 1) await page.keyboard.press("Shift+ArrowLeft");
   await page.locator("#saveLabelsBtn").click();
-  await expect(page.locator("#documentStatus")).toContainText("Saved");
+  await expect(page.locator("#headerDocumentStatus")).toContainText("Saved");
   await expect(page.locator("#reviewIssueList")).toContainText("Outside image");
   page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#moreActionsBtn").click();
   await page.locator("#removeOutsideBoxesBtn").click();
   await expect(page.locator("#activeOperationPanel")).toBeHidden();
   await expect(page.locator("#reviewIssueList")).toContainText("No quality issues found.");
@@ -117,4 +118,27 @@ test("review findings follow label writes without opening the Review task", asyn
   await expect.poll(() => findingTypes("sample_2.jpg")).toEqual(["empty-label"]);
   await expect(page.locator('#image-list [data-file-name="sample_2.jpg"]')).toHaveAttribute("data-review-status", "needs-review");
   await expect(page.locator("#activeOperationPanel")).toBeHidden();
+});
+
+test("Review gives the left panel to the list and leaves the other tasks' filter as it was", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.goto("/index.html");
+  await page.locator("#emptyLoadSampleBtn").click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__easyLabelingTestApi").getRectCount()), { timeout: 30_000 }).toBe(207);
+  await expect(page.locator("#image-list [data-file-name]")).toHaveCount(17);
+
+  await page.locator("#taskReviewBtn").click();
+  await expect(page.locator("#activeOperationPanel")).toBeHidden();
+  await expect(page.locator("#right-panel #markReviewedBtn")).toBeInViewport();
+  await expect(page.locator("#rescanReviewBtn")).toBeInViewport();
+  await page.locator("#reviewFilterSelect").selectOption("all");
+  const rows = await page.locator("#image-list").evaluate((list) => list.clientHeight / list.firstElementChild!.getBoundingClientRect().height);
+  expect(rows).toBeGreaterThanOrEqual(8);
+  await expect(page.locator("#reviewFilterSelect option[value=all]")).toHaveText("Review: All (17)");
+
+  await page.locator("#reviewFilterSelect").selectOption("reviewed");
+  await expect(page.locator("#image-list [data-file-name]")).toHaveCount(0);
+  await page.locator("#taskAnnotateBtn").click();
+  await expect(page.locator("#reviewFilterSelect")).toHaveValue("all");
+  await expect(page.locator("#image-list [data-file-name]")).toHaveCount(17);
 });

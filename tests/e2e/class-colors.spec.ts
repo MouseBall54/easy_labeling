@@ -63,7 +63,11 @@ test("class colors persist per file and repaint both workflows without changing 
   const editorColor = page.locator(`#classFileEditorBody .class-color-input[data-class-id="${classId}"]`);
   await expect(editorColor).toHaveValue("#123456");
   await changeColor(editorColor, "#abcdef");
-  await page.locator("#classFileViewerModal .modal-header .btn-close").click();
+  // Bootstrap ignores Close while the dialog is still sliding in: press again, as a person would.
+  await expect(async () => {
+    await page.locator("#classFileViewerModal .modal-header .btn-close").click({ timeout: 1_000 });
+    await expect(page.locator("#classFileViewerModal")).toBeHidden({ timeout: 1_000 });
+  }).toPass();
   await expect(detectionColor).toHaveValue("#123456");
   await page.locator("#addClassShortcutBtn").click();
   await expect(editorColor).toHaveValue("#123456");

@@ -1166,7 +1166,7 @@ test("Tauri presets save into their profile folders without a dialog and list fr
         await writable.close();
         await folder.removeEntry("probe.json");
         const left: string[] = [];
-        for await (const entry of (folder as unknown as { values(): AsyncIterable<{ name: string }> }).values()) left.push(entry.name);
+        for await (const entry of (folder as unknown as { values(): AsyncIterable<{ name: string }> }).values()) if (entry.name !== ".trash") left.push(entry.name); // .trash keeps the preset deleted above
         names.push(`${folder.name}:${left.length}`);
       }
       return names;

@@ -139,9 +139,9 @@ function deriveWorkflowBadge(status: ImageWorkflowStatus | undefined, workflow: 
 }
 
 const AGENT_MARK = {
-  ask: { icon: "bi-person-raised-hand text-warning", text: "AI agent asks you to check this image" },
-  sample: { icon: "bi-clipboard-check text-primary", text: "AI agent passed this image; it is in the sample for you to check" },
-  passed: { icon: "bi-robot text-muted", text: "AI agent passed this image" }
+  ask: { short: "Asks you", text: "AI agent asks you to check this image" },
+  sample: { short: "Sample", text: "AI agent passed this image; it is in the sample for you to check" },
+  passed: { short: "Passed", text: "AI agent passed this image" }
 };
 
 /** What the agent decided about an image, with its reason; "" when the person decided. */
@@ -242,13 +242,12 @@ export function renderImageList(input: ImageListRenderInput): FileHandle[] {
 
     const record = input.activeWorkflow === "detection" ? reviewImages[file.name] : undefined;
     if (record?.agent) {
-      const mark = document.createElement("i");
-      mark.className = `bi ${AGENT_MARK[record.agent].icon} ms-1`;
+      const mark = document.createElement("span");
+      mark.className = "agent-mark";
+      mark.textContent = AGENT_MARK[record.agent].short;
       mark.dataset.ui = "agent-verdict";
       mark.dataset.agent = record.agent;
       mark.title = agentVerdictText(record);
-      mark.setAttribute("role", "img");
-      mark.setAttribute("aria-label", mark.title);
       item.appendChild(mark);
     }
 

@@ -321,7 +321,6 @@ const REQUIRED_IDS = [
   "headerDocumentStatus",
   "statusImageInfo",
   "statusAnnotationInfo",
-  "documentStatus",
   "statusMode",
   "matchingEngineStatus",
   "unsupportedDeviceModal"

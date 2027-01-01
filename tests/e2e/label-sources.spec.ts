@@ -50,6 +50,7 @@ for (const workflow of ["detection", "segmentation"] as const) test(`label folde
     await page.locator("#zoom-input").fill("130");
     await page.locator("#zoom-input").press("Enter");
     // A translated, enlarged view must survive every label switch.
+    await page.locator("#goToMenuBtn").click();
     await page.locator("#coordX").fill("300");
     await page.locator("#coordY").fill("200");
     await page.locator("#goToCoordsBtn").click();

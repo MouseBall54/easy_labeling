@@ -327,7 +327,6 @@ export interface UiDomElements {
   headerDocumentStatus: HTMLElement;
   statusImageInfo: HTMLElement;
   statusAnnotationInfo: HTMLElement;
-  documentStatus: HTMLElement;
   statusMode: HTMLElement;
   matchingEngineStatus: HTMLElement;
 }
@@ -671,7 +670,6 @@ export function getDOMElements(documentRef: Document, bootstrapRef: BootstrapLik
     headerDocumentStatus: requireById<HTMLElement>(documentRef, "headerDocumentStatus"),
     statusImageInfo: requireById<HTMLElement>(documentRef, "statusImageInfo"),
     statusAnnotationInfo: requireById<HTMLElement>(documentRef, "statusAnnotationInfo"),
-    documentStatus: requireById<HTMLElement>(documentRef, "documentStatus"),
     statusMode: requireById<HTMLElement>(documentRef, "statusMode"),
     matchingEngineStatus: requireById<HTMLElement>(documentRef, "matchingEngineStatus")
   };

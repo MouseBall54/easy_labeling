@@ -234,16 +234,14 @@ export function createEventManagerAdapter(input: {
           });
         });
         const statusButton = input.documentRef?.getElementById("labelOnlyStatusBtn");
-        const statusIcon = input.documentRef?.getElementById("labelOnlyStatusIcon");
         statusButton?.classList.toggle("is-active", enabled);
         statusButton?.setAttribute("aria-pressed", String(enabled));
         statusButton?.setAttribute("title", enabled
-          ? "Label-only view active · Show original image (Ctrl+L)"
-          : "Original image visible · Show labels only (Ctrl+L)");
+          ? "Label-only view active. Show original image (Ctrl+L)"
+          : "Original image visible. Show labels only (Ctrl+L)");
         statusButton?.setAttribute("aria-label", enabled
           ? "Label-only view active. Show original image"
           : "Original image visible. Show labels only");
-        if (statusIcon) statusIcon.className = enabled ? "bi bi-layers-fill" : "bi bi-image";
       };
       const applyLabelOnlyView = (enabled = input.state.view.labelOnlyView, background = input.state.view.labelOnlyBackground): void => {
         input.state.view.labelOnlyView = enabled;
@@ -1435,11 +1433,9 @@ export function createEventManagerAdapter(input: {
         if (viewToggleButton) {
           viewToggleButton.classList.toggle("active", processed);
           viewToggleButton.setAttribute("aria-pressed", String(processed));
-          const label = processed ? "Showing Processed · switch to Original (Q)" : "Showing Original · switch to Processed (Q)";
+          const label = processed ? "Showing Processed. Switch to Original (Q)" : "Showing Original. Switch to Processed (Q)";
           viewToggleButton.title = label;
           viewToggleButton.setAttribute("aria-label", label);
-          const icon = viewToggleButton.querySelector("i");
-          if (icon) icon.className = processed ? "bi bi-activity" : "bi bi-image";
         }
       };
       // Every view switch takes a ticket; a Processed switch still waiting for its native image gives up

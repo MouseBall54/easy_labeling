@@ -41,6 +41,14 @@ import {
 import type { RuntimeCanvasController } from "./canvas-controller-adapter.js";
 import type { RuntimeFileSystem } from "./file-system-adapter.js";
 
+const REVIEW_FILTER_NAMES: Record<string, string> = {
+  all: "Review: All",
+  "needs-review": "Review: Needs review",
+  "agent-asks": "Review: AI agent asks you",
+  reviewed: "Review: Reviewed",
+  "has-issues": "Review: Has issues"
+};
+
 function showToast(documentRef: Document, message: string, duration = 3000): void {
   const toastContainer = documentRef.getElementById("toast-container");
   if (!toastContainer) {
@@ -185,6 +193,7 @@ export function createUiManagerAdapter(input: {
   const activeOperations = new Map<number, ActiveRuntimeOperation>();
   let directoryPickerAvailable = true;
   let activeTask: "annotate" | "detection-display" | "segmentation" | "superpixel" | "segmentation-display" | "preprocessing" | "automate" | "review" | "inference" = "annotate";
+  let filterBeforeReview: typeof input.state.view.reviewFilter | null = null;
   let activeInspectorTab: "annotation" | "transform" | "automation" | "refine" = "annotation";
   let displayedWorkflow: WorkflowType = input.state.session.workflow;
   let missingLabelFolderModal: BootstrapModalLike | null = null;
@@ -641,6 +650,14 @@ export function createUiManagerAdapter(input: {
 
     setActiveTask(task: "annotate" | "detection-display" | "segmentation" | "superpixel" | "segmentation-display" | "preprocessing" | "automate" | "review" | "inference"): void {
       const changedTask = activeTask !== task;
+      // Review picks its own filter; the other tasks get back the one they had, or their list would stay cut down.
+      if (changedTask && task === "review") filterBeforeReview = input.state.view.reviewFilter;
+      const leftReview = changedTask && activeTask === "review" && filterBeforeReview !== null;
+      if (leftReview) {
+        input.state.view.reviewFilter = filterBeforeReview!;
+        elements.reviewFilterSelect.value = filterBeforeReview!;
+        filterBeforeReview = null;
+      }
       activeTask = task;
       const isPreprocessingTask = task === "preprocessing";
       const isSegmentationTask = task === "segmentation" || task === "superpixel" || task === "segmentation-display";
@@ -695,12 +712,14 @@ export function createUiManagerAdapter(input: {
         input.state.view.reviewFilter = asked ? "agent-asks" : hasIssues ? "has-issues" : "needs-review";
         elements.reviewFilterSelect.value = input.state.view.reviewFilter;
         manager.togglePanel(elements.leftPanel, elements.leftSplitter, elements.expandLeftPanelBtn, false);
+        manager.togglePanel(elements.rightPanel, elements.rightSplitter, elements.expandRightPanelBtn, false);
         manager.renderImageList();
         input.documentRef.getElementById("detectionReviewWorkspace")?.removeAttribute("hidden");
         elements.reviewFilterSelect.focus({ preventScroll: true });
       } else {
         manager.togglePanel(elements.leftPanel, elements.leftSplitter, elements.expandLeftPanelBtn, false);
       }
+      if (leftReview) manager.renderImageList();
       manager.syncWorkspaceState();
       if (changedTask) elements.leftPanel.querySelector<HTMLElement>(".panel-content")?.scrollTo?.(0, 0);
     },
@@ -913,7 +932,7 @@ export function createUiManagerAdapter(input: {
                 ? "Save failed"
                 : "Loaded";
       const statusText = hasImage && input.state.view.isAutoSaveEnabled && phase !== "saving" && phase !== "saved"
-        ? `${baseStatusText} · Auto save on`
+        ? `${baseStatusText}, auto save on`
         : baseStatusText;
 
       elements.canvasEmptyState.hidden = hasImage;
@@ -974,18 +993,15 @@ export function createUiManagerAdapter(input: {
       const classRemapButton = input.documentRef.getElementById("openClassRemapBtn") as HTMLButtonElement | null;
       if (classRemapButton) { classRemapButton.hidden = segmentation; classRemapButton.disabled = !hasImage; }
       elements.headerDocumentStatus.dataset.state = phase;
-      elements.documentStatus.dataset.state = phase;
       elements.headerDocumentStatus.title = documentStatus?.errorMessage ?? statusText;
-      elements.documentStatus.title = documentStatus?.errorMessage ?? statusText;
       setStatusText(elements.headerDocumentStatus, statusText);
-      setStatusText(elements.documentStatus, `Status: ${statusText}`);
       setStatusText(elements.statusImageInfo, currentFile && currentImage
-        ? `${currentFile.name} · ${currentImage.width} × ${currentImage.height}`
+        ? `${currentImage.width} × ${currentImage.height}`
         : "No image loaded");
       setStatusText(elements.statusAnnotationInfo, input.state.session.workflow === "detection"
         ? `Annotations: ${annotationCount}`
         : `Mask classes: ${annotationCount}`);
-      setStatusText(elements.statusMode, `${input.state.session.workflow === "detection" ? "Detection" : "Segmentation"} · ${input.state.view.currentMode === "draw" ? "Draw" : "Edit"} · ${input.state.session.workflow === "detection" ? "TXT" : "PNG/JSON"}`);
+      setStatusText(elements.statusMode, `${input.state.session.workflow === "detection" ? "Detection" : "Segmentation"}, ${input.state.view.currentMode === "draw" ? "Draw" : "Edit"}, ${input.state.session.workflow === "detection" ? "TXT" : "PNG/JSON"}`);
       if (input.state.session.workflow === "segmentation") {
         elements.inspectorTitle.textContent = "Mask Inspector";
         elements.inspectorSubtitle.textContent = "Selected region details and immediate edits";
@@ -1329,17 +1345,31 @@ export function createUiManagerAdapter(input: {
       if (verdict) {
         verdict.textContent = agentVerdictText(record);
         verdict.hidden = !verdict.textContent;
+        verdict.dataset.agent = record?.agent ?? "";
       }
       elements.reviewMinimumBoxSizeInput.value = String(input.state.session.reviewState.settings.minimumBoxSizePx);
       elements.reviewDuplicateIouInput.value = String(input.state.session.reviewState.settings.duplicateIouThreshold);
       elements.reviewRequiredClassesInput.value = input.state.session.reviewState.settings.requiredClassIds.join(", ");
       elements.saveReviewRulesBtn.disabled = !input.state.session.imageFolderHandle;
+      const images = input.state.session.imageFiles;
+      const records = input.state.session.reviewState.images;
+      const findings = input.state.session.reviewFindings;
+      const counts: Record<string, number> = {
+        all: images.length,
+        "needs-review": images.filter((file) => records[file.name]?.status !== "reviewed").length,
+        "agent-asks": images.filter((file) => agentAsks(records[file.name])).length,
+        reviewed: images.filter((file) => records[file.name]?.status === "reviewed").length,
+        "has-issues": images.filter((file) => findings.get(file.name)?.issues.length).length
+      };
+      for (const option of elements.reviewFilterSelect.options ?? []) {
+        option.textContent = `${REVIEW_FILTER_NAMES[option.value]} (${counts[option.value]})`;
+      }
       const queueItems = [...elements.imageList.querySelectorAll<HTMLElement>("[data-file-name]")];
       const checkedCount = input.state.session.imageFiles.filter((file) => input.state.session.reviewFindings.has(file.name)).length;
       const pending = checkedCount < input.state.session.imageFiles.length;
       const currentImageName = input.state.session.currentImageFile?.name;
       const currentQueueIndex = queueItems.findIndex((item) => item.dataset.fileName === currentImageName);
-      elements.reviewQueueSummary.textContent = pending ? `Not checked · ${checkedCount} / ${input.state.session.imageFiles.length}` : queueItems.length === 0
+      elements.reviewQueueSummary.textContent = pending ? `Checking ${checkedCount} / ${input.state.session.imageFiles.length}` : queueItems.length === 0
         ? "0"
         : currentQueueIndex >= 0
           ? `${currentQueueIndex + 1} / ${queueItems.length}`

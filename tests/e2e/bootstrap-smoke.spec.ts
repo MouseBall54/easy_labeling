@@ -33,13 +33,14 @@ test("bootstrap-smoke: modular dist/main.js entry boots with parity defaults", a
   await expect(page.locator("#label-font-size")).toHaveAttribute("min", "6");
   await expect(page.locator("#label-font-size")).toHaveAttribute("max", "20");
 
-  const canvasToolbarOrder = await page.locator('[data-ui="canvas-toolbar"] > [data-ui]').evaluateAll((elements) => {
+  const canvasToolbarOrder = await page.locator('[data-ui="canvas-toolbar"]').locator('[data-ui="label-only-status"], [data-ui="canvas-view-toggle"], [data-ui="zoom-controls"], [data-ui="coordinates-toolbar"], [data-ui="mouse-coordinates"]').evaluateAll((elements) => {
     return elements.map((element) => element.getAttribute("data-ui"));
   });
   expect(canvasToolbarOrder).toEqual([
+    "label-only-status",
     "canvas-view-toggle",
-    "coordinates-toolbar",
     "zoom-controls",
+    "coordinates-toolbar",
     "mouse-coordinates"
   ]);
 

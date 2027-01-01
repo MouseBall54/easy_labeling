@@ -1,0 +1,286 @@
+/* The look shared with ML Platform Studio. Only the platform build has this file: it comes after style.css and
+   changes colours, shape and the Review layout, so style.css can keep following the standalone app.
+   Values are the ones of Studio's Theme.xaml. The dark theme keeps its own colours. */
+:root {
+    --workbench-header-height: 64px;
+    --workbench-status-height: 32px;
+    --workbench-surface: #ffffff;
+    --workbench-surface-muted: #f6f6f6;
+    --workbench-canvas: #f1f1f1;
+    --workbench-border: #e6e6e6;
+    --workbench-border-strong: #b0b0b0;
+    --workbench-text: #1b1b1b;
+    --workbench-text-muted: #474747;
+    --workbench-primary: #2d5be3;
+    --workbench-primary-soft: #edf2ff;
+    --workbench-success: #198100;
+    --workbench-danger: #c9303a;
+    --workbench-focus-ring: rgba(45, 91, 227, 0.28);
+    --list-group-item-active-bg: #edf2ff;
+    --list-group-item-active-border: #edf2ff;
+    --input-border: #b0b0b0;
+    --input-text: #1b1b1b;
+
+    --fs-badge: 0.75rem;   /* nothing below 12px */
+    --fs-body: 0.875rem;
+    --fs-section: 1.0625rem;
+    --radius-sm: 10px;
+    --radius-md: 12px;
+
+    --chrome: #f1f1f1;     /* top bar, task rail, status bar */
+    --chrome-text: #1b1b1b;
+    --chrome-active: #dedede;
+    --fill: #f0f0f0;       /* an ordinary button */
+    --fill-hover: #e4e4e4;
+    --on-fill: #1b1b1b;
+    --tab: #ffffff;        /* the chosen one of a segmented control */
+    --good-fill: #c3ebb8; --on-good-fill: #0e4a00;
+    --warn-fill: #ffc6a1; --on-warn-fill: #5c2600;
+    --bad-fill: #ffc4be;  --on-bad-fill: #76000c;
+    --info-fill: #bad6ff; --on-info-fill: #00386f;
+    --badge-fill: #e2e2e2; --on-badge-fill: #1b1b1b;
+}
+
+body.dark-mode {
+    --list-group-item-active-bg: #2a3b4d;
+    --list-group-item-active-border: #2a3b4d;
+    --input-border: #5f6368;
+    --input-text: #f1f1f1;
+    --chrome: #171c20;
+    --chrome-text: #e4e8eb;
+    --chrome-active: #323b43;
+    --fill: #3a4148;
+    --fill-hover: #474f57;
+    --on-fill: #f3f5f7;
+    --tab: #55606a;
+    --good-fill: #23482f; --on-good-fill: #c3ebb8;
+    --warn-fill: #5c3a1c; --on-warn-fill: #ffd9bd;
+    --bad-fill: #5c2428;  --on-bad-fill: #ffc4be;
+    --info-fill: #203a5b; --on-info-fill: #cfe2ff;
+    --badge-fill: #454c53; --on-badge-fill: #f3f5f7;
+}
+
+/* Two weights: regular and semibold. */
+.app-brand, .panel-header h2, .section-heading-row h3, .inspector-section h3, .modal-title, .task-rail-button.active span,
+.label-group-name, .toolbar-field span, .zoom-value-field span, .review-issue-heading { font-weight: 600; }
+
+/* ---- Buttons: blue only for the one thing to do now */
+.btn-primary {
+    --bs-btn-bg: var(--workbench-primary); --bs-btn-border-color: var(--workbench-primary);
+    --bs-btn-hover-bg: #264fc8; --bs-btn-hover-border-color: #264fc8;
+    --bs-btn-active-bg: #2146b3; --bs-btn-active-border-color: #2146b3;
+    --bs-btn-disabled-bg: var(--workbench-primary); --bs-btn-disabled-border-color: var(--workbench-primary);
+}
+body .btn:is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-success),
+body .btn.btn-outline-danger,
+.panel-icon-button, .app-icon-button, .panel-expand-btn {
+    color: var(--on-fill);
+    background: var(--fill);
+    border-color: transparent;
+}
+body .btn.btn-outline-danger { color: var(--workbench-danger); }
+body.dark-mode .btn.btn-outline-danger { color: #ff9aa5; }
+body .btn:is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-danger):hover:not(:disabled),
+.panel-icon-button:hover, .panel-icon-button:focus-visible,
+.app-icon-button:hover:not(:disabled), .app-icon-button:focus-visible,
+.panel-expand-btn:hover, .panel-expand-btn:focus-visible {
+    color: var(--on-fill);
+    background: var(--fill-hover);
+    border-color: transparent;
+}
+body .btn:is(.btn-outline-primary, .btn-outline-secondary).active,
+body .btn-check:checked + .btn:is(.btn-outline-primary, .btn-outline-secondary) {
+    color: var(--on-info-fill);
+    background: var(--info-fill);
+}
+.app-workspace[data-active-task="review"] #saveLabelsBtn { /* there "Mark reviewed" is the blue one */
+    color: var(--on-fill);
+    background: var(--fill);
+    border-color: transparent;
+}
+.app-workspace[data-active-task="review"] #saveLabelsBtn:hover:not(:disabled) { background: var(--fill-hover); }
+
+/* ---- Segmented controls */
+.workflow-tabs, .segmented-control, .segmented-filter, .inspector-tabs, .refine-scope {
+    gap: 2px;
+    padding: 3px;
+    background: var(--fill);
+    border: 0;
+    border-radius: var(--radius-md);
+}
+.app-navbar .workflow-tabs { background: var(--chrome-active); }
+.inspector-tabs { margin: 12px 0 0; }
+.workflow-tabs .btn, .segmented-control .btn, .segmented-filter .btn, .inspector-tab, .refine-scope button,
+.workflow-tabs > .btn:not(:last-child):not(.dropdown-toggle), .workflow-tabs > .btn:nth-child(n+3) {
+    color: var(--on-fill);
+    background: transparent;
+    border: 0;
+    border-radius: 9px;
+    font-weight: 400;
+}
+.segmented-control .btn:hover, .inspector-tab:hover, .workflow-tabs .btn:hover { color: var(--on-fill); background: var(--fill-hover); }
+.workflow-tabs .btn-check:checked + .btn, body.dark-mode .workflow-tabs .btn-check:checked + .btn,
+body.dark-mode .detection-canvas-toolbar .btn-check:checked + .btn,
+.segmented-control .btn-check:checked + .btn, body.dark-mode .segmented-control .btn-check:checked + .btn, .refine-scope button[aria-pressed="true"], .segmented-filter .btn-check:checked + .btn,
+.segmented-control .btn.active, .inspector-tab.active,
+.detection-canvas-toolbar #taskAutomateBtn.active, .detection-canvas-toolbar #taskRefineBtn.active {
+    color: var(--on-fill);
+    background: var(--tab);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    font-weight: 600;
+}
+.detection-canvas-toolbar #taskAutomateBtn.active i, .detection-canvas-toolbar #taskRefineBtn.active i { padding: 0; border: 0; }
+
+/* ---- Top bar: one place for the file's name and state */
+.app-navbar {
+    grid-template-columns: max-content max-content minmax(150px, 1fr) max-content;
+    color: var(--chrome-text);
+    background: var(--chrome);
+    border-bottom: 0;
+}
+.app-brand, .app-brand:hover, .app-brand:focus-visible, .current-image-name { color: var(--chrome-text); }
+.app-brand-icon { width: 30px; height: 30px; }
+.app-navbar .app-icon-button { background: transparent; color: var(--chrome-text); }
+.app-navbar .app-icon-button:hover:not(:disabled) { background: var(--chrome-active); color: var(--chrome-text); }
+.app-navbar .app-icon-button:disabled { color: var(--chrome-text); opacity: 0.35; border-color: transparent; }
+.image-navigation { gap: 4px; padding: 0; background: transparent; }
+.current-image-name { min-width: 0; max-width: 320px; font-weight: 600; }
+.header-document-status { max-width: none; margin-left: 6px; color: var(--workbench-text-muted); font-size: var(--fs-caption); }
+.header-document-status[data-state="dirty"] { color: #9a5b00; }
+.header-document-status[data-state="saving"] { color: var(--workbench-primary); }
+.header-document-status[data-state="error"] { color: var(--workbench-danger); }
+body.dark-mode .header-document-status[data-state="dirty"] { color: #ffd166; }
+body.dark-mode .header-document-status[data-state="saving"] { color: #9ec5fe; }
+body.dark-mode .header-document-status[data-state="error"] { color: #ff9aa5; }
+#info-display, #coords-input-container input { font-family: inherit; }
+.view-controls { display: flex; gap: 2px; }
+.view-controls .app-icon-button { gap: 6px; width: auto; padding: 0 10px; font-size: var(--fs-body); white-space: nowrap; }
+.app-navbar .view-controls .app-icon-button:is(.active, .is-active) {
+    color: var(--on-info-fill);
+    background: var(--info-fill);
+    box-shadow: none;
+}
+.coordinates-toolbar:not(.show) { display: none; }
+.coordinates-toolbar.show { display: flex; gap: 8px; padding: 12px; }
+.toolbar-field, .zoom-value-field { color: var(--input-text); background: var(--input-bg); border-color: var(--input-border); }
+.toolbar-field span, .zoom-value-field span { color: var(--workbench-text-muted); }
+.label-source-icon { color: var(--workbench-text-muted); }
+.label-source-tab, .label-source-tab:hover { height: 26px; color: var(--chrome-text); background: transparent; }
+.label-source-tab:hover { background: var(--chrome-active); }
+.label-source-key { background: var(--chrome-active); border-radius: 5px; }
+.label-source-tabs .btn-check:checked + .label-source-tab { color: var(--on-info-fill); background: var(--info-fill); border-color: transparent; }
+.label-source-tabs .btn-check:checked + .label-source-tab .label-source-key { background: transparent; }
+.app-navbar .label-source-control .app-icon-button, .label-source-control .app-icon-button:hover:not(:disabled) { color: var(--chrome-text); border-color: transparent; }
+.label-source-control .app-icon-button.btn-danger { color: var(--workbench-danger); }
+
+/* ---- Task rail and status bar */
+.task-rail { background: var(--chrome); border-right: 0; }
+.task-rail-primary, .task-rail-footer { gap: 4px; }
+.task-rail-button { min-height: 58px; gap: 2px; color: var(--chrome-text); }
+.task-rail-footer .task-rail-button { min-height: 54px; }
+.task-rail-button i { width: 28px; height: 28px; }
+.task-rail-button::before { content: none; }
+.task-rail-button:hover, .task-rail-button:focus-visible { color: var(--chrome-text); background: var(--chrome-active); border-color: transparent; transform: none; }
+.task-rail-button.active, .btn-check:checked + .task-rail-button { color: var(--chrome-text); background: var(--chrome-active); border-color: transparent; }
+.task-rail-button.active i, .btn-check:checked + .task-rail-button i { color: inherit; background: transparent; }
+.workspace-status-bar { grid-template-columns: max-content max-content max-content 1fr; color: var(--workbench-text-muted); background: var(--chrome); border-top: 0; }
+.status-bar-item { border-right: 0; }
+
+/* ---- Panels: white, no boxes inside boxes */
+.dataset-panel { background: var(--workbench-surface); box-shadow: none; }
+.control-panel { border: 0; }
+.control-panel .panel-header { min-height: 56px; border-bottom: 0; }
+.control-panel.task-focus .panel-header { box-shadow: none; }
+.panel-splitter { width: 5px; background: var(--chrome); }
+.main-container { overflow: hidden; }
+.segmentation-canvas-toolbar { border-bottom: 0; box-shadow: none; }
+.segmentation-canvas-toolbar .segmented-control .btn { min-height: 34px; }
+#canvas-container { background: #1b2027; }
+.dataset-save-bar { min-height: 0; }
+.dataset-actions { padding-bottom: 0; border-bottom: 0; }
+.dataset-connected #selectImageFolderBtn { color: var(--on-fill); background-color: var(--fill); border-color: transparent; }
+.dataset-connected #selectImageFolderBtn:hover { background-color: var(--fill-hover); }
+.label-list-item .edit-btn, .label-list-item .delete-btn, .label-group-select-btn { border-radius: 8px; }
+#image-list, #label-list { border: 0; border-radius: 0; background: transparent; }
+#image-list .list-group-item, #label-list .list-group-item { border: 0; border-radius: var(--radius-sm); background-color: transparent; }
+#image-list .list-group-item.active, #label-list .list-group-item.active { background-color: var(--list-group-item-active-bg); }
+#image-list .list-group-item:hover:not(.active), #label-list .list-group-item:hover:not(.active) { background-color: var(--fill); }
+.image-list-item-thumb { border-radius: 6px; }
+.segmentation-preprocessing-label, .agent-panel-section h3, .preset-picker-heading, .rh-toc-heading, .settings-subtitle { letter-spacing: 0; text-transform: none; }
+.agent-panel-section h3 { font-size: var(--fs-caption); }
+.input-group-text { color: var(--workbench-text-muted); background: var(--input-bg); border-color: var(--input-border); }
+.image-search-group .input-group-text { border-right: 0; }
+.image-search-group .form-control { border-left: 0; }
+.count-badge, .status-badge, .image-box-count, .list-group-item.active .image-box-count, .agent-mark {
+    color: var(--on-badge-fill);
+    background: var(--badge-fill);
+    border: 0;
+    border-radius: 999px;
+    font-weight: 400;
+}
+.status-badge { padding: 2px 10px; }
+.status-badge[data-state="reviewed"] { color: var(--on-good-fill); background: var(--good-fill); }
+.inspector-empty-state { min-height: 0; padding: 4px 0; background: transparent; border: 0; }
+.segmentation-region-actions { background: transparent; border: 0; padding-inline: 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.dropdown-menu { --bs-dropdown-border-radius: 12px; --bs-dropdown-border-color: var(--workbench-border); --bs-dropdown-link-active-bg: var(--workbench-primary); font-size: var(--fs-body); }
+.dropdown-header { color: var(--workbench-text-muted); font-weight: 400; }
+
+/* One bin for the chosen box, not one per row. The keyboard still reaches each of them. */
+.label-list-item .delete-btn { border-color: transparent; }
+.label-list-item:not(.active, :hover, :focus-within) .delete-btn { opacity: 0; }
+
+/* ---- Review: the list takes the left panel, what to decide is on the right */
+#reviewFilterControl:not([hidden]) { display: flex; gap: 8px; }
+.app-workspace:not([data-active-task="review"]) #rescanReviewBtn { display: none; }
+.app-workspace[data-active-task="review"] .left-panel-content { display: flex; flex-direction: column; overflow: hidden; }
+.app-workspace[data-active-task="review"] .left-panel-content > :not([hidden]):has(#image-list),
+.app-workspace[data-active-task="review"] .image-library-section { padding-bottom: 0; border-bottom: 0; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.app-workspace[data-active-task="review"] #image-list { max-height: none; }
+/* Names matter more than whether a label file is there: the box count says that. */
+.app-workspace[data-active-task="review"] [data-ui="image-status-badge"] { display: none; }
+.dataset-panel { width: 300px; }
+.agent-mark { flex: 0 0 auto; margin-left: 6px; padding: 1px 8px; }
+.agent-mark[data-agent="ask"] { color: var(--on-warn-fill); background: var(--warn-fill); }
+.agent-mark[data-agent="sample"] { color: var(--on-info-fill); background: var(--info-fill); }
+
+.review-workspace-section { margin: 0; padding: 4px 0 14px; border: 0; border-bottom: 1px solid var(--workbench-border); border-radius: 0; background: transparent; }
+.agent-verdict { margin: 0 0 8px; padding: 10px 12px; border-radius: var(--radius-sm); color: var(--on-info-fill); background: var(--workbench-primary-soft); font-size: var(--fs-body); line-height: 1.45; }
+.agent-verdict[data-agent="ask"] { color: #4b3900; background: #fff6e0; }
+body.dark-mode .agent-verdict[data-agent="ask"] { color: #ffe3a8; background: #453718; }
+.review-issue-item { margin-bottom: 6px; border: 0; border-radius: var(--radius-sm); }
+#reviewIssueList .list-group-item { border-radius: var(--radius-sm); }
+#reviewIssueList > .text-muted { padding-inline: 0; border: 0; background: transparent; }
+.review-issue-heading { letter-spacing: 0; text-transform: none; }
+.review-workspace-section details > summary { color: var(--workbench-text-muted); }
+.review-actions { display: none; }
+.app-workspace[data-active-task="review"] .review-actions { display: grid; flex: 0 0 auto; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--workbench-border); }
+.review-actions .btn { min-height: 36px; font-size: var(--fs-body); }
+.review-actions #markNeedsReviewBtn:disabled, .review-actions #markReviewedBtn:disabled { display: none; } /* only the one that changes something */
+.review-queue-controls:not([hidden]) { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; font-size: var(--fs-caption); white-space: nowrap; }
+.review-queue-controls .btn { padding-inline: 8px; }
+
+@media (max-width: 1280px) {
+    .view-controls .app-icon-button { padding: 0 8px; }
+    .view-controls .app-icon-button span { display: none; }
+    .current-image-name { max-width: 200px; }
+    .dataset-panel { width: 260px; }
+    #reviewFilterSelect { padding: 4px 22px 4px 8px; background-position: right 6px center; font-size: var(--fs-caption); }
+    .app-workspace[data-active-task="review"] .image-box-count { display: none; } /* the status bar has it for the open image */
+    .header-document-status span { display: inline; }
+}
+@media (max-width: 980px) {
+    .app-navbar { grid-template-columns: max-content max-content minmax(100px, 1fr) max-content; }
+    .header-document-status { display: inline-flex; }
+    .header-document-status span { display: none; }
+}
+@media (max-height: 400px) {
+    .workspace-standby-panel { padding-block: 8px; }
+    .workspace-standby-steps { margin-top: 6px; }
+}
+@media (max-width: 800px) {
+    :root { --workbench-header-height: 136px; }
+    .app-navbar { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+}
+@media (forced-colors: active) {
+    .agent-mark, .status-badge, .count-badge, .task-rail-button.active { border: 1px solid; }
+}

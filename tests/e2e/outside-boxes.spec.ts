@@ -63,6 +63,7 @@ test("Save and Auto save preserve outside boxes; explicit cleanup covers all ima
     await expect(page.locator("#activeOperationPanel")).toBeHidden();
     await page.locator("#reviewFilterSelect").selectOption("all");
     const currentView = await page.evaluate(() => Reflect.get(window, "__easyLabelingTestApi").getCanvasViewportTransform());
+    await page.locator("#moreActionsBtn").click();
     await page.locator("#removeCurrentOutsideBoxesBtn").click();
     await expect.poll(count).toBe(1);
     await expect(page.locator("#headerDocumentStatus")).toHaveAttribute("data-state", "dirty");
@@ -98,22 +99,26 @@ test("Save and Auto save preserve outside boxes; explicit cleanup covers all ima
     await expect(cleanup).toHaveText("All images");
     await expect(page.locator("#removeCurrentOutsideBoxesBtn")).toHaveText("Current image");
     await expect(page.locator("#outsideBoxesScope")).toHaveCount(0);
+    // Far-reaching and seldom used: behind a menu, so it is not one slip away from Save.
+    await expect(cleanup).toBeHidden();
+    const openMenu = () => page.locator("#moreActionsBtn").click();
     for (const theme of ["light", "dark"]) {
       if (await page.locator("#darkModeToggle").isChecked() !== (theme === "dark")) await page.locator('label[for="darkModeToggle"]').click();
       for (const width of [1280, 900]) {
         await page.setViewportSize({ width, height: 720 });
+        await openMenu();
         const save = (await page.locator("#saveLabelsBtn").boundingBox())!;
         const clean = (await cleanup.boundingBox())!;
-        const panel = (await page.locator(".dataset-save-bar").boundingBox())!;
-        expect(clean.y).toBeGreaterThanOrEqual(save.y + save.height);
-        expect(clean.x).toBeGreaterThanOrEqual(panel.x);
-        expect(clean.x + clean.width).toBeLessThanOrEqual(panel.x + panel.width);
-        expect(clean.y + clean.height).toBeLessThanOrEqual(720);
+        expect(clean.y + clean.height).toBeLessThanOrEqual(save.y);
+        expect(clean.x).toBeGreaterThanOrEqual(0);
+        expect(clean.x + clean.width).toBeLessThanOrEqual(width);
         await page.screenshot({ path: `output/outside-boxes-${theme}-${width}.png` });
+        await page.keyboard.press("Escape");
       }
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     page.once("dialog", async (dialog) => { expect(dialog.message()).toContain("all 3 images"); await dialog.dismiss(); });
+    await openMenu();
     await cleanup.click();
     expect(await readFile(path.join(comparison, "image.txt"), "utf8")).toBe(beforeCleanup);
     expect(await readFile(path.join(comparison, "second.txt"), "utf8")).toBe(secondBeforeCleanup);
@@ -126,6 +131,7 @@ test("Save and Auto save preserve outside boxes; explicit cleanup covers all ima
       return settled;
     }, { intervals: [250] }).toBe(true);
     page.once("dialog", (dialog) => dialog.accept());
+    await openMenu();
     await cleanup.click();
     await expect.poll(count).toBe(1);
     await expect(page.locator("#activeOperationPanel")).toBeHidden();

@@ -36,8 +36,7 @@ test("merged editing workspaces retain dataset controls and compact status filte
     await filter.click();
     await expect(filter).toHaveText("Unlabeled");
     await expect(page.locator("#activeOperationPanel")).toBeHidden();
-    const unlabeled = await page.locator("#image-list [data-file-name]").count();
-    expect(labeled + unlabeled).toBe(before);
+    await expect(page.locator("#image-list [data-file-name]")).toHaveCount(before - labeled);
     await filter.click();
     await expect(filter).toHaveText("All");
     await expect(page.locator("#image-list [data-file-name]")).toHaveCount(before);

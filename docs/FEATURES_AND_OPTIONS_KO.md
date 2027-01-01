@@ -9,11 +9,11 @@ Easy Labeling의 화면과 기능, 주요 옵션이 실제로 어떻게 동작�
 
 | 위치 | 내용 |
 | --- | --- |
-| 상단 바 | `Detection` / `Segmentation` 전환, 현재 이미지 이름, 이전/다음 이미지, 라벨 폴더 탭, X/Y 좌표 찾기, 확대 배율, Undo/Redo, Save |
+| 상단 바 | `Detection` / `Segmentation` 전환, Undo/Redo, 이전/다음 이미지와 현재 이미지 이름, 저장 상태, 라벨 폴더 탭, 캔버스에 무엇을 보일지(`Labels only`, `Processed`), 확대 배율, 좌표로 이동(위치 아이콘 메뉴) |
 | 왼쪽 작업 레일 | Detection: `Annotate`, `Display`, `Preprocess`, `Inference`, `Review`. Segmentation: `Mask`, `Superpixel`, `Display`, `Preprocess`, `Review`. 아래쪽에 `MCP`(데스크톱, 에이전트 연결 패널을 오른쪽에 붙여 엶), `Theme` |
-| 왼쪽 패널 | 레일에서 고른 작업의 설정. `Annotate`/`Mask`에는 데이터셋, 이미지 목록, 클래스 파일이 함께 있다 |
+| 왼쪽 패널 | 레일에서 고른 작업의 설정. `Annotate`/`Mask`에는 데이터셋, 이미지 목록, 클래스 파일이 함께 있다. 맨 아래에 `Auto save`, `Save`, 그 밖의 작업(`...`) |
 | 캔버스 | 이미지와 박스·마스크 |
-| 오른쪽 Inspector | Detection: `Canvas tool`(Draw/Edit), `Refine`, `Automation settings`, 탭 `Annotation`/`Transform`/`Automation`/`Refine`. Segmentation: 도구(Brush/Erase/Polygon/Superpixel/AI Select/Edit), 브러시 크기, 클래스 |
+| 오른쪽 Inspector | Detection: `Canvas tool`(Draw/Edit), `Refine`, `Automation settings`, 탭 `Annotation`/`Transform`/`Automation`/`Refine`. `Review`에서는 맨 위에 이 이미지의 판정과 문제, 맨 아래에 `Mark reviewed`. Segmentation: 도구(Brush/Erase/Polygon/Superpixel/AI Select/Edit), 브러시 크기, 클래스 |
 | 하단 상태 바 | 이미지·박스 정보, 진행 중인 작업과 Stop, 매칭 엔진 상태, 에이전트 작업 표시(데스크톱) |
 
 패널은 접고 펼칠 수 있고 분할선으로 폭을 바꾼다. 상단의 `Easy Labeling` 이름을 누르면 목록·캔버스·배율 표시를 다시 그린다(작업 내용과 Undo 기록은 그대로).
@@ -41,7 +41,7 @@ Easy Labeling의 화면과 기능, 주요 옵션이 실제로 어떻게 동작�
 - `Save` 또는 `Ctrl+S`로 현재 이미지의 라벨을 저장한다. `Auto save`를 켜면 이미지를 바꿀 때 자동으로 저장한다.
 - 확장자를 제외한 이름이 같아 출력 파일을 공유하는 이미지의 저장은 차단된다. 폴더 작업은 공유 출력이 있는 이미지를 건너뛴다. 현재 이미지의 미저장 편집을 먼저 저장하는 작업은 저장이 차단되면 그 자리에서 멈춘다.
 - 저장하지 않은 변경이 있으면 상태가 `Unsaved changes`로 표시된다. 데스크톱 앱은 저장하지 않은 채 창을 닫으면 확인한다.
-- **Remove outside boxes**: 이미지 경계를 넘는 박스를 현재 이미지 또는 활성 라벨 폴더의 모든 이미지에서 지운다. 폴더 전체는 원본 TXT를 백업한 뒤 바꾼다.
+- **Remove outside boxes**(`Save` 옆 `...` 메뉴): 이미지 경계를 넘는 박스를 현재 이미지 또는 활성 라벨 폴더의 모든 이미지에서 지운다. 폴더 전체는 원본 TXT를 백업한 뒤 바꾼다.
 
 ### 2.4 클래스 파일 (YAML)
 
@@ -170,7 +170,7 @@ Inspector의 `Refine`(`R`)은 박스 변을 이미지의 실제 경계에 맞추
 
 SEM/TEM 이미지를 보기 좋게, 또는 경계를 찾기 좋게 가공한 **Processed** 이미지를 만든다.
 
-- `Show on canvas`(`Q`): 캔버스에 Original / Processed 중 무엇을 보일지. 상단 좌표 입력 왼쪽의 이미지 아이콘도 같다.
+- `Show on canvas`(`Q`): 캔버스에 Original / Processed 중 무엇을 보일지. 상단의 `Processed` 단추도 같다.
 - `Preset` / `Save`: 전처리 설정을 이름 붙여 저장한다.
 - `Processing mode`: `Original`(필터만), `Edge`, `Edge Blend`.
 - Clean-up(경계 위치를 유지): `Median 3×3`, `Destripe`(Rows/Columns), `Flatten σ`(배경 평탄화), `Denoise`(경계 보존 확산, `Edge keep κ`).
@@ -182,11 +182,12 @@ SEM/TEM 이미지를 보기 좋게, 또는 경계를 찾기 좋게 가공한 **P
 
 ### 5.2 Review (라벨 품질 검사와 검수 상태)
 
-- `Rescan`: 활성 라벨 폴더의 모든 라벨을 다시 검사한다(저장하지 않은 현재 편집 포함). 데스크톱 앱은 Rust가 파일을 직접 읽어 병렬로 검사한다.
+- 왼쪽은 이미지 목록, 오른쪽은 이 이미지의 판정이다. Review를 열면 필터가 볼 것만 남기고, 다른 작업으로 가면 들어오기 전의 필터로 돌아간다. 필터 이름 옆 숫자는 해당하는 이미지 수다.
+- `Rescan`(필터 옆 새로 고침 아이콘): 활성 라벨 폴더의 모든 라벨을 다시 검사한다(저장하지 않은 현재 편집 포함). 데스크톱 앱은 Rust가 파일을 직접 읽어 병렬로 검사한다.
 - 문제 종류: 중복 박스(Duplicate IoU 이상), 너무 작은 박스(Min px 미만), 이미지 밖 박스, 필수 클래스 누락, 빈 라벨. 현재 이미지의 문제를 누르면 해당 박스로 이동한다.
-- `Review queue`: 문제가 있거나 검수가 필요한 이미지를 `Previous` / `Next`로 오간다.
+- `Previous` / `Next`: 필터에 걸린 이미지를 차례로 오간다.
 - `Mark reviewed` / `Mark needs review`: 이미지별 검수 상태. 현재 이미지에 저장하지 않은 편집이 있으면 `Mark reviewed`가 먼저 저장하고, 저장하지 못하면 표시하지 않는다. `.easy-labeling/review-state.json`에 저장되고 이미지 목록의 Review 필터에 쓰인다.
-- AI 에이전트의 판정(데스크톱): 에이전트가 자동 라벨링한 이미지는 목록에 표시가 붙고(통과, 사람이 볼 표본, 사람에게 넘김), 이미지를 열면 판정과 이유가 `Mark reviewed` 위에 나온다. 사람이 볼 이미지가 있으면 Review를 열 때 필터가 `Review: AI agent asks you`로 맞춰진다. 사람이 `Mark reviewed`나 `Mark needs review`를 누르면 에이전트의 판정은 사라지고 사람의 판정이 남는다. 에이전트가 통과시킨 이미지는 사람이 확인하기 전까지 `Needs review`다.
+- AI 에이전트의 판정(데스크톱): 에이전트가 자동 라벨링한 이미지는 목록에 표시가 붙고(`Asks you` 사람에게 넘김, `Sample` 사람이 볼 표본, `Passed` 통과), 이미지를 열면 판정과 이유가 오른쪽 패널 맨 위에 나온다. 사람이 볼 이미지가 있으면 Review를 열 때 필터가 `Review: AI agent asks you`로 맞춰진다. 사람이 `Mark reviewed`나 `Mark needs review`를 누르면 에이전트의 판정은 사라지고 사람의 판정이 남는다. 에이전트가 통과시킨 이미지는 사람이 확인하기 전까지 `Needs review`다.
 - `Quality rules`: `Min px`, `Duplicate IoU`, `Required classes`(쉼표로 구분). `Save rules and recheck`로 저장하고 다시 검사한다.
 
 ### 5.3 폴더 전체 변경과 백업
@@ -589,8 +590,8 @@ Padding 적용 후 박스가 이미지 경계를 벗어나면 후보 자체가 �
 
 - 마우스 휠로 포인터 기준 확대/축소, 상단 배율 입력, 화면 맞춤.
 - `Alt+드래그` 또는 `Ctrl+드래그`로 이동(팬).
-- X/Y를 입력하고 찾기 버튼을 누르면 그 이미지 좌표로 이동한다.
-- 좌표 입력 왼쪽의 이미지 아이콘(`Q`): Original과 Processed 보기를 오간다.
+- 상단 오른쪽 끝의 위치 아이콘을 누르고 X/Y와 `Go`로 그 이미지 좌표로 이동한다.
+- 상단의 `Processed`(`Q`): Original과 Processed 보기를 오간다.
 
 ### 8.2 Undo와 Redo
 

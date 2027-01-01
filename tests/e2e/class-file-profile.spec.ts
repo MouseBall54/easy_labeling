@@ -83,8 +83,11 @@ for (const task of ["Annotate", "Inference"]) {
     await page.locator("#confirmCreateClassFileBtn").click();
     await expect(page.locator("#class-file-select")).toHaveValue("classes.yaml");
     await expect(page.locator('#class-file-select option[value="classes.yaml"]')).toHaveText("classes");
-    await page.locator("#classFileViewerModal .modal-header .btn-close").click();
-    await expect(page.locator("#classFileViewerModal")).toBeHidden();
+    // Bootstrap ignores Close while the dialog is still sliding in: press again, as a person would.
+    await expect(async () => {
+      await page.locator("#classFileViewerModal .modal-header .btn-close").click({ timeout: 1_000 });
+      await expect(page.locator("#classFileViewerModal")).toBeHidden({ timeout: 1_000 });
+    }).toPass();
     await page.locator("#class-file-select").selectOption("__CREATE_NEW__");
     await expect(page.locator("#newClassFileNameInput")).toHaveValue("classes");
     await page.locator("#confirmCreateClassFileBtn").click();

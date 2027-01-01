@@ -217,7 +217,7 @@ Segmentation의 여러 출력 중 일부를 완료한 뒤 후속 쓰기에 실�
 
 > 좋아, 그 결과로 적용해줘.
 
-3. 적용이 끝나면 Review를 엽니다. `Review: AI agent asks you`에 사람이 볼 이미지만 모입니다. 에이전트가 자신 없어 넘긴 이미지(손 든 사람 표시, 이유가 함께 보임)와 통과한 이미지에서 무작위로 뽑은 표본(클립보드 표시)입니다. 맞으면 `Mark reviewed`, 틀리면 고친 뒤 `Mark reviewed`를 누릅니다.
+3. 적용이 끝나면 Review를 엽니다. `Review: AI agent asks you`에 사람이 볼 이미지만 모입니다. 에이전트가 자신 없어 넘긴 이미지(`Asks you`, 이유가 오른쪽 패널에 보임)와 통과한 이미지에서 무작위로 뽑은 표본(`Sample`)입니다. 맞으면 `Mark reviewed`, 틀리면 고친 뒤 `Mark reviewed`를 누릅니다.
 
 에이전트가 지키는 것:
 
