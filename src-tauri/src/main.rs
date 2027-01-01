@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent;
+mod auto_label;
 mod jobs;
 mod label_commit;
 mod native;
@@ -646,6 +647,7 @@ fn main() {
             jobs::job_progress,
             jobs::job_cancel,
             refine_folder::refine_folder,
+            auto_label::auto_label_folder,
             label_commit::label_files_commit,
             review::review_folder,
             review::label_row_counts,

@@ -39,7 +39,7 @@ numbers over images for review. Use one annotationIds sheet for flagged boxes. F
 capture the needed view or region even if there are no boxes yet. Verify edits through numeric results.\n\n\
 Typical flow: find_similar from one good box (or run_template_matching / apply_layout) to add boxes -> run_refine with dryRun \
 to see what would move, then without dryRun (pass the returned annotationIds as the scope) -> review_queue, then one capture_view \
-sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To label a whole folder from a few images the person confirmed, use auto_label_folder first and work by hand only on what it hands over. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
+sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To label a whole folder from a few images the person confirmed, use auto_label_folder first, do what next in its answer says, and work by hand only on what it hands over. When no image is confirmed yet, label one typical image that shows every class: capture_view, add_boxes for every object you see, then run_refine over all of them (boxes drawn by eye are a few pixels off, and the whole folder copies what the example shows), save, and ask the person to correct it and press Mark reviewed. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
 get_refine_settings and try dryRun first. For a whole folder, judge by numbers rather than captures: dry-run refine_folder / \
 reclass_folder on a sample (sample: 20), read the summary (flagged share, shift and confidence spreads, outliers), capture only \
 the outliers, adjust, and write the accepted result with its resultId. When the person has reference labels (a folder of \
@@ -696,15 +696,19 @@ struct TemplateFolderArgs {
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct AutoLabelFolderArgs {
-    #[schemars(description = "\"examples\" (default): find objects that look like the boxes on images the person marked reviewed. \"labels\": keep the draft boxes already in each image (from a model, say), fit their edges and judge them")]
+    #[schemars(
+        description = "\"examples\" (default): find objects that look like the boxes on images the person marked reviewed. \"labels\": keep the draft boxes already in each image (from a model, say), fit their edges and judge them"
+    )]
     source: Option<String>,
     #[schemars(description = "Use only these person-reviewed images as examples (default: every one in the folder, at most 10)")]
     examples: Option<Vec<String>>,
-    #[schemars(description = "Hand an image over when a box edge is less certain than this, 0.3 (default) to 1; higher hands over more images")]
+    #[schemars(description = "Hand an image over when a box is less certain than this, 0.3 (default) to 1; higher hands over more images")]
     min_confidence: Option<f64>,
     #[schemars(description = "With examples: also relabel images that hold boxes nobody vouched for (default false: they are left alone)")]
     replace_labels: Option<bool>,
-    #[schemars(description = "Edge preset for fitting the boxes (see get_refine_settings); omit to let it learn the edge search from the person's boxes, \"\" for the per-class settings")]
+    #[schemars(
+        description = "Edge preset for fitting the boxes (see get_refine_settings); normally omit it: the edges are then learned from the person's boxes. A preset, or \"\" for the per-class settings, uses a slower search"
+    )]
     preset: Option<String>,
     #[schemars(description = "Compute and judge without writing (default true)")]
     dry_run: Option<bool>,
@@ -1516,7 +1520,7 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Label a whole folder by yourself and split it into images that passed and images the person has to look at. Needs one or two images whose boxes and classes the person confirmed with Mark reviewed: it finds objects that look like those boxes, learns from them how to fit the edges and what the person does with objects at the image border, and checks every image (weak edges, objects at the border, objects that fit two classes, gaps in a row, overlaps). onExamples shows how well it redraws the person's own boxes: if found or edgesWithin2px falls well short of boxes, do not write; ask for a clearer example. Dry run by default: passed / ask counts, the shapes it learned, and per image the boxes and the reasons, with a resultId; pass resultId to write exactly that (the person allows it; originals are backed up under auto-label). Images the person reviewed are never changed, doubtful boxes are kept for the person instead of deleted, and an image where nothing was found keeps its labels. Writing also records the verdict per image and draws a random sample of the passed ones for the person to check; do not mark those reviewed yourself. Use source \"labels\" when a model already drew draft boxes.",
+        description = "Label a whole folder by yourself and split it into images that passed and images the person has to look at. Needs one or two images whose boxes and classes the person confirmed with Mark reviewed: it finds objects that look like those boxes, mixed classes included, fits their edges, learns what the person does with objects at the image border, and checks every image (objects that fit two classes, places that may hold an object, objects at the border, a class or many objects missing, gaps in a row, overlaps). An object class no example shows is not found, so choose examples that together show every class. Fast: a folder takes seconds, so run it before labelling anything else by hand, and do not capture images to judge it. onExamples shows how well it redraws the person's own boxes: if found or edgesWithin2px falls well short of boxes, do not write; ask for a clearer example. Dry run by default: passed / ask counts, the shapes it learned, and per image the boxes, the reasons and the doubtful places (unclear, unboxed), with a resultId; follow next in the answer; pass resultId to write exactly that (the person allows it; originals are backed up under auto-label). Images the person reviewed are never changed, doubtful boxes are kept for the person instead of deleted, and an image where nothing was found keeps its labels. Writing also records the verdict per image and draws a random sample of the passed ones for the person to check; do not mark those reviewed yourself. Use source \"labels\" when a model already drew draft boxes.",
         annotations(read_only_hint = false, destructive_hint = true)
     )]
     async fn auto_label_folder(

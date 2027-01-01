@@ -27,6 +27,10 @@ const OTHER_CLASS_OVERLAP = 0.5;
 /** Two classes this close in score on one place: the picture does not say which one it is. */
 const CLASS_MARGIN = 0.05;
 export const MATCH_FLOOR = 0.5;
+/** A place without a box that matches at least this well may hold an object. Bare background stays below it mostly. */
+const DOUBTFUL_SCORE = 0.55;
+/** Two boxes that share more than this part of the smaller one lie on one object. */
+const SAME_PLACE = 0.1;
 
 const width = (box: LabelBox): number => box.x1 - box.x0;
 const height = (box: LabelBox): number => box.y1 - box.y0;
@@ -82,16 +86,45 @@ export function aboveBackground(matches: readonly Match[]): { kept: Match[]; cle
   return { kept: sorted.filter((match) => match.score >= lowest), clear };
 }
 
-/** One box per object, the best match first; `classUnclear` counts places where another class matched as well. */
-export function mergeMatches(matches: readonly Match[]): { boxes: Match[]; classUnclear: number } {
+/** One box per object, the best match first; `classUnclear` counts boxes another class of `all` fits about as well. */
+export function mergeMatches(matches: readonly Match[], all = matches): { boxes: Match[]; classUnclear: number } {
   const boxes: Match[] = [];
-  const unclear = new Set<Match>();
   for (const match of [...matches].sort((a, b) => b.score - a.score)) {
-    const taken = boxes.find((box) => overlap(box, match) >= (box.classId === match.classId ? SAME_CLASS_OVERLAP : OTHER_CLASS_OVERLAP));
-    if (!taken) boxes.push(match);
-    else if (taken.classId !== match.classId && taken.score - match.score < CLASS_MARGIN) unclear.add(taken);
+    if (!boxes.some((box) => overlap(box, match) >= (box.classId === match.classId ? SAME_CLASS_OVERLAP : OTHER_CLASS_OVERLAP))) boxes.push(match);
   }
-  return { boxes, classUnclear: unclear.size };
+  const fits = (box: Match, match: Match): boolean => match.classId !== box.classId && box.score - match.score < CLASS_MARGIN && overlap(box, match) >= OTHER_CLASS_OVERLAP;
+  return { boxes, classUnclear: boxes.filter((box) => all.some((match) => fits(box, match))).length };
+}
+
+const samePlace = (a: LabelBox, b: LabelBox): boolean => {
+  const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  return w > 0 && h > 0 && w * h > SAME_PLACE * Math.min(width(a) * height(a), width(b) * height(b));
+};
+
+/**
+ * The objects of one image from the matches of every template. A template also matches objects of other classes, a
+ * little worse, which fills the gap down to the background. So the sure ones of all templates are found first, and each
+ * template is then cut again without the places another one explains better. `unboxed`: what is left and looks like an object.
+ */
+export function findObjects(perTemplate: readonly (readonly Match[])[]): { boxes: Match[]; classUnclear: number; unclearShapes: number; unboxed: Match[] } {
+  const first = perTemplate.map((matches) => aboveBackground(matches).kept);
+  const sure = mergeMatches(first.flat()).boxes;
+  let unclearShapes = 0;
+  const kept = perTemplate.flatMap((matches, index) => {
+    const mine = new Set(first[index]);
+    const own = matches.filter((match) => mine.has(match) || !sure.some((box) => box.score > match.score && !mine.has(box) && samePlace(box, match)));
+    const { kept: again, clear } = aboveBackground(own);
+    // With nothing good enough to keep there is no border to find: doubtful places are reported one by one.
+    if (!clear && own.some((match) => match.score >= LOWEST_SCORE)) unclearShapes += 1;
+    return [...new Set([...mine, ...again])];
+  });
+  const { boxes, classUnclear } = mergeMatches(kept, perTemplate.flat());
+  const unboxed: Match[] = [];
+  for (const match of perTemplate.flat().sort((a, b) => b.score - a.score)) {
+    if (match.score >= DOUBTFUL_SCORE && ![...boxes, ...unboxed].some((box) => samePlace(box, match))) unboxed.push(match);
+  }
+  return { boxes, classUnclear, unclearShapes, unboxed };
 }
 
 export interface ImageVerdict { passed: boolean; reasons: string[] }
@@ -193,18 +226,24 @@ export function borderPractice(examples: ReadonlyArray<{ size: { width: number; 
   return { skipWithin, labelFrom: Math.max(skipWithin + 1, labelFrom === BORDER ? BORDER : labelFrom - 2) };
 }
 
+/** Part of the example boxes whose absence the check for holes must notice. */
+const IN_ROWS = 0.6;
 export type PatternCheck = "missing" | "overlap";
 const patternCounts = (boxes: readonly LabelBox[]) => analyzeBoxes(boxes.map((box, index) => ({ ...box, id: String(index) }))).counts;
 
 /** The pattern checks that say something here: one that also fires on the person's own boxes describes the layout, not a mistake. */
 export function usefulChecks(examples: readonly ExampleImage[]): PatternCheck[] {
   const counts = examples.map((example) => patternCounts(example.boxes));
-  return (["missing", "overlap"] as const).filter((check) => counts.every((count) => !count[check]));
+  // Scattered objects stand in a row by chance now and then: a hole means something only where one made in the
+  // person's own boxes would be noticed.
+  const boxes = examples.flatMap((example) => example.boxes.slice(0, 60).map((box) => patternCounts(example.boxes.filter((other) => other !== box)).missing > 0));
+  const inRows = boxes.filter(Boolean).length >= IN_ROWS * boxes.length;
+  return (["missing", "overlap"] as const).filter((check) => counts.every((count) => !count[check]) && (check !== "missing" || inRows));
 }
 
 /** Passed only when every check is clean. `results`: Refine run again on the refined boxes. */
 export function judgeImage(input: {
-  image: { width: number; height: number }; labelFrom: number; boxes: readonly LabelBox[]; results: readonly RefineResult[]; minConfidence: number; unclearShapes?: number; classUnclear?: number; checks: readonly PatternCheck[];
+  image: { width: number; height: number }; labelFrom: number; boxes: readonly LabelBox[]; results: readonly RefineResult[]; minConfidence: number; unclearShapes?: number; classUnclear?: number; unboxed?: number; /** Classes every example shows and this image does not. */ absent?: readonly string[]; /** Far fewer objects than on any example. */ few?: boolean; checks: readonly PatternCheck[];
 }): ImageVerdict {
   const { boxes, results, minConfidence } = input;
   if (!boxes.length) return { passed: false, reasons: ["no object found"] };
@@ -215,6 +254,9 @@ export function judgeImage(input: {
   add(atBorder.filter(Boolean).length, "objects at the image border");
   add(input.classUnclear ?? 0, "boxes that fit two classes");
   add(input.unclearShapes ?? 0, "shapes hard to tell from the background");
+  add(input.unboxed ?? 0, "places that look like an object but have no box");
+  if (input.absent?.length) reasons.push(`${input.absent.length} classes of the examples not found: ${input.absent.join(", ")}`);
+  if (input.few) reasons.push("far fewer objects than on the examples");
   const counts = patternCounts(boxes);
   if (input.checks.includes("missing")) add(counts.missing, "positions without a box in a regular row");
   if (input.checks.includes("overlap")) add(counts.overlap, "boxes overlapping another");

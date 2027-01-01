@@ -2,7 +2,7 @@
 name: easylabel-box-annotate
 description: Easy Labeling 앱의 현재 이미지에 Detection(YOLO) 박스를 새로 만들거나, 빠진 박스를 채우거나, 중복·잘못된 박스를 고칠 때 사용한다. 한 장 단위 작업이며, 폴더 전체 변경은 easylabel-folder-batch를 쓴다.
 metadata:
-  tool-version: 3.21.0
+  tool-version: 3.23.0
   permission: W1
 ---
 

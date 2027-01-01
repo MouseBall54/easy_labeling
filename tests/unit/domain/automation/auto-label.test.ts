@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboveBackground, judgeImage, borderPractice, createEdgeTally, EDGE_TRIALS, edgeRules, mergeMatches, pickSeeds, pushed, usefulChecks, type LabelBox, type Match } from "../../../../src/domain/automation/auto-label.js";
+import { aboveBackground, findObjects, judgeImage, borderPractice, createEdgeTally, EDGE_TRIALS, edgeRules, mergeMatches, pickSeeds, pushed, usefulChecks, type LabelBox, type Match } from "../../../../src/domain/automation/auto-label.js";
 
 const box = (x0: number, y0: number, w = 40, h = 20, classId = "0"): LabelBox => ({ classId, x0, y0, x1: x0 + w, y1: y0 + h });
 const match = (score: number, ...at: Parameters<typeof box>): Match => ({ ...box(...at), score });
@@ -29,6 +29,28 @@ describe("auto label decisions", () => {
     const merged = mergeMatches([match(0.95, 0, 0), match(0.9, 3, 0), match(0.93, 1, 0, 40, 20, "1"), match(0.9, 100, 0), match(0.7, 100, 0, 40, 20, "1")]);
     expect(merged.boxes.map((kept) => [kept.classId, kept.x0])).toEqual([["0", 0], ["0", 100]]);
     expect(merged.classUnclear).toBe(1);
+  });
+
+  it("does not let objects of another class hide where the own objects end", () => {
+    // The line template also matches every pad, a little less each time: no gap is left below the third line.
+    const pads = [0.97, 0.96, 0.96, 0.95, 0.95].map((score, index) => match(score, 200 + index * 100, 300, 60, 60, "pad"));
+    const onPads = [0.8, 0.74, 0.68, 0.62, 0.56].map((score, index) => match(score, 200 + index * 100, 285, 30, 90, "line"));
+    const lines = [match(0.98, 0, 0, 30, 90, "line"), match(0.97, 100, 0, 30, 90, "line"), match(0.86, 200, 0, 30, 90, "line")];
+    const found = findObjects([[...lines, ...onPads], pads]);
+    expect(found.boxes.filter(({ classId }) => classId === "line").map(({ x0 }) => x0)).toEqual([0, 100, 200]);
+    expect(found).toMatchObject({ unclearShapes: 0, unboxed: [] });
+    expect(found.boxes).toHaveLength(8);
+  });
+
+  it("never drops a doubtful place without a word", () => {
+    const found = findObjects([[match(0.98, 0, 0), match(0.97, 100, 0), match(0.7, 200, 0), match(0.66, 2, 4)], [match(0.96, 300, 0, 40, 20, "1"), match(0.68, 201, 0, 40, 20, "1"), match(0.52, 400, 400, 40, 20, "1")]]);
+    expect(found.boxes.map(({ x0 }) => x0)).toEqual([0, 100, 300]);
+    // One place once, as its best class. What lies on a box, and matches as weak as bare background, are not places.
+    expect(found.unboxed.map(({ classId, x0 }) => [classId, x0])).toEqual([["0", 200]]);
+    // A box that another class would fit as well is reported, also when that other class was not sure enough to be kept.
+    expect(findObjects([[match(0.98, 0, 0), match(0.7, 200, 0)], [match(0.68, 201, 0, 40, 20, "1")]])).toMatchObject({ classUnclear: 1, unboxed: [] });
+    const verdict = judgeImage({ labelFrom: 16, image: { width: 500, height: 500 }, boxes: [box(50, 50)], results: [result("0", 0.9)], minConfidence: 0.3, checks: [], unboxed: 1 });
+    expect(verdict).toEqual({ passed: false, reasons: ["1 places that look like an object but have no box"] });
   });
 
   it("passes an image only when every check is clean", () => {
@@ -64,5 +86,15 @@ describe("auto label decisions", () => {
     expect(rules["0"]).toMatchObject({ L: { rangeIn: 30 }, R: {}, T: {} });
     expect(Object.keys(rules["0"]!.R!)).toEqual([]);
     expect(notFound).toEqual([{ classId: "0", side: "B", found: 0 }]);
+  });
+
+  it("looks for holes in rows only where the examples stand in rows", () => {
+    const box = (x: number, y: number) => ({ classId: "0", x0: x, y0: y, x1: x + 20, y1: y + 20 });
+    const rows = [0, 1, 2].flatMap((row) => Array.from({ length: 8 }, (_, column) => box(50 + column * 60, 50 + row * 60)));
+    // No hole shows here, but taking a box away would not be noticed either.
+    const scattered = [box(40, 40), box(210, 95), box(90, 170), box(330, 60), box(400, 215), box(150, 300), box(290, 330), box(60, 400)];
+    const example = (boxes: ReturnType<typeof box>[]) => ({ image: "a", width: 640, height: 640, boxes });
+    expect(usefulChecks([example(rows)])).toContain("missing");
+    expect(usefulChecks([example(scattered)])).toEqual(["overlap"]);
   });
 });

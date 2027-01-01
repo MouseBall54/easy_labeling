@@ -1,3 +1,4 @@
+pub mod auto_label;
 pub mod bmp;
 pub mod gray;
 pub mod image_info;

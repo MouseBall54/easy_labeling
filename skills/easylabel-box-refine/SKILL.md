@@ -2,7 +2,7 @@
 name: easylabel-box-refine
 description: Easy Labeling의 현재 이미지에서 박스 경계를 이미지 엣지에 맞추거나(Refine), 규칙으로 클래스를 재분류하거나(Reclass), Refine이 표시한 박스를 검수·승인할 때 사용한다. 여러 이미지를 한꺼번에 Refine/Reclass할 때는 easylabel-folder-batch를 쓴다.
 metadata:
-  tool-version: 3.21.0
+  tool-version: 3.23.0
   permission: W1
 ---
 

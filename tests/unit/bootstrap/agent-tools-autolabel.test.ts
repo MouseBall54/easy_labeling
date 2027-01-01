@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createAgentAutoLabelTools } from "../../../src/bootstrap/agent-tools-autolabel.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAgentAutoLabelTools, nextAfterDryRun } from "../../../src/bootstrap/agent-tools-autolabel.js";
 import { AgentToolError } from "../../../src/features/agent/agent-api.js";
 
 const context = { signal: new AbortController().signal, progress: () => undefined };
@@ -84,5 +84,55 @@ describe("auto_label_folder", () => {
     expect(await codeOf(late.run({ resultId: dry.resultId }))).toBe("failed");
     expect(late.written).toEqual([]);
     expect(await codeOf(late.run({ minConfidence: 0.1 }))).toBe("invalid_args");
+  });
+});
+
+describe("what to do after a dry run", () => {
+  const own = { boxes: 50, found: 50, edgesWithin2px: 50 };
+  it("says to write, to ask for one more example, or not to write at all", () => {
+    expect(nextAfterDryRun({ images: 40, ask: 2, own, wholeFolder: true })).toMatch(/^Tell the person 38 images passed and 2 .*resultId to write them all \(a window asks the person\)\.$/);
+    expect(nextAfterDryRun({ images: 40, ask: 20, own, wholeFolder: true })).toMatch(/correct one of them and press Mark reviewed/);
+    expect(nextAfterDryRun({ images: 40, ask: 0, own: { ...own, found: 20 }, wholeFolder: true })).toMatch(/^Do not write this\. Only 20 of the person's own 50 boxes/);
+    expect(nextAfterDryRun({ images: 20, ask: 0, own, wholeFolder: false })).toMatch(/^This was a sample/);
+    expect(nextAfterDryRun({ images: 0, ask: 0, own, wholeFolder: true })).toMatch(/^Nothing to label/);
+  });
+});
+
+describe("auto_label_folder in the desktop app", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const place = (x0: number, given: object = {}) => ({ class: 0, rect: { x0, y0: 100, x1: x0 + 40, y1: 140 }, cut: false, score: 0.9, classMargin: 0.3, ...given });
+  const image = (found: object) => ({ width: 400, height: 400, found: { boxes: [place(100)], classUnclear: [false], unboxed: [], clear: true, absent: [], few: false, leftOut: 0, ...found } });
+  const native = (images: unknown[], atBorder = "labelled") => {
+    const asked: Array<{ command: string; args: { request: { images: string[]; examples: Array<{ path: string; boxes: unknown[] }> } } }> = [];
+    vi.stubGlobal("window", { easyLabelingNative: {
+      pathOf: (file: { name: string }) => `D:/x/${file.name}`,
+      invoke: async (command: string, args: never) => {
+        if (command === "job_progress") return null;
+        asked.push({ command, args });
+        return { shapes: [[0, 40, 40, 1]], atBorder, examples: [image({ boxes: [place(180, { rect: { x0: 180, y0: 180, x1: 220, y1: 220 } })] })], images };
+      }
+    } });
+    return asked;
+  };
+
+  it("takes the boxes and doubts from the native search", async () => {
+    const asked = native([image({}), image({ boxes: [place(100), place(200)], classUnclear: [false, true], unboxed: [place(300, { score: 0.61 })], absent: [0], few: true })]);
+    const app = setup({ "a.png": ROW }, { "a.png": person });
+    const dry = await app.run() as unknown as { perImage: Array<Record<string, unknown>> };
+    expect(asked[0]).toMatchObject({ command: "auto_label_folder", args: { request: { images: ["D:/x/b.png", "D:/x/c.png"], examples: [{ path: "D:/x/a.png", boxes: [[0, { x0: expect.closeTo(180), x1: expect.closeTo(220) }]] }] } } });
+    expect(dry).toMatchObject({ images: 2, passed: 1, ask: 1, onExamples: { boxes: 1, found: 1, edgesWithin2px: 1 }, objectsAtBorder: { practice: "labelled" }, shapes: [{ classId: "0", width: 40, height: 40, examples: 1 }] });
+    expect(dry.perImage[0]).toMatchObject({
+      image: "c.png", passed: false, unclear: [{ classId: "0", x0: 200, score: 0.9 }], unboxed: [{ x0: 300, score: 0.61 }],
+      reasons: ["1 boxes that fit two classes", "1 places that look like an object but have no box", "1 classes of the examples not found: 0", "far fewer objects than on the examples"]
+    });
+    await app.run({ resultId: (dry as never as { resultId: string }).resultId });
+    expect(app.written.map((edit) => edit.text.replace(/(\.\d*?)0+(?=\s|$)/g, "$1"))).toEqual(["0 0.3 0.3 0.1 0.1", "0 0.3 0.3 0.1 0.1\n0 0.55 0.3 0.1 0.1"]);
+  });
+
+  it("hands over objects the border cuts when no example shows one, and labels what Rust cannot read itself", async () => {
+    native([image({ boxes: [place(-10, { cut: true })] }), null], "notShown");
+    const dry = await setup({ "a.png": ROW }, { "a.png": person }).run() as unknown as { perImage: Array<Record<string, unknown>> };
+    expect(dry.perImage.map(({ image: name, passed, reasons }) => ({ name, passed, reasons }))).toEqual([
+      { name: "b.png", passed: false, reasons: ["1 objects at the image border"] }, { name: "c.png", passed: true, reasons: [] }]);
   });
 });
