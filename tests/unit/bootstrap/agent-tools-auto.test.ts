@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAgentAutoTools, similarSettings } from "../../../src/bootstrap/agent-tools-auto.js";
+import { createAgentAutoTools, similarSettings, type AgentAutoToolDeps } from "../../../src/bootstrap/agent-tools-auto.js";
 import type { AutomationAgentApi } from "../../../src/bootstrap/automation-controller.js";
 import type { InferenceAgentApi } from "../../../src/bootstrap/inference-controller.js";
 import { AgentToolError } from "../../../src/features/agent/agent-api.js";
@@ -12,15 +12,16 @@ const rect = (id: string, classId: string, left: number, top: number, width: num
   type: "rect", annotationId: id, labelClass: classId, setCoords: () => undefined, getBoundingRect: () => ({ left, top, width, height })
 });
 
-function tools(options: { automation?: Partial<AutomationAgentApi>; inference?: Partial<InferenceAgentApi>; allow?: boolean; edits?: string[] }) {
+function tools(options: { automation?: Partial<AutomationAgentApi>; inference?: Partial<InferenceAgentApi>; allow?: boolean; edits?: string[]; boxes?: unknown[]; findRest?: AgentAutoToolDeps["findRest"] }) {
   const state = { session: { workflow: "detection", imageFolderHandle: {}, currentImage: { width: 200, height: 100 }, currentImageFile: { name: "a.png" }, imageFiles: [{ name: "a.png" }, { name: "b.png" }] } };
-  const canvasController = { raw: { getObjects: () => [rect("t", "2", 10, 20, 30, 40)] } };
+  const canvasController = { raw: { getObjects: () => options.boxes ?? [rect("t", "2", 10, 20, 30, 40)], applyDetectionBoxes: (boxes: Array<{ x: number }>) => options.edits?.push(`boxes ${boxes.map((box) => box.x)}`) } };
   return createAgentAutoTools({
     state: state as never,
     canvasController: canvasController as never,
     automation: () => options.automation as AutomationAgentApi,
     inference: () => options.inference as InferenceAgentApi,
     file: () => ({ getFile: async () => new File([], "m.onnx") }),
+    findRest: options.findRest,
     confirm: async () => options.allow ?? true,
     afterEdit: () => options.edits?.push("edit")
   });
@@ -76,6 +77,23 @@ describe("agent automation and inference tools", () => {
     expect(await codeOf(set.find_similar.run({ annotationId: "nope" }, context))).toBe("not_found");
     expect(await codeOf(set.find_similar.run({ region: { x0: 0, y0: 0, x1: 2, y1: 20 }, classId: 1 }, context))).toBe("invalid_args");
     expect(await codeOf(set.find_similar.run({ annotationId: "t", region: { x0: 0, y0: 0, x1: 20, y1: 20 } }, context))).toBe("invalid_args");
+  });
+
+  it("labels the rest of the image from the boxes already drawn", async () => {
+    const edits: string[] = [];
+    const sent: unknown[] = [];
+    const box = (classId: string, x0: number, more = {}) => ({ classId, score: 0.9, cut: false, x0, y0: 20, x1: x0 + 30, y1: 60, ...more });
+    const image = { width: 200, height: 100, boxes: [box("2", 11), box("2", 60), box("3", 100, { unclear: true })], unboxed: [box("2", 150)], clear: true, absent: [], few: false, leftOut: 0 };
+    const set = tools({ edits, findRest: async (input) => { sent.push(input); return { atBorder: "notShown", shapes: [], examples: [image], images: [image] }; } });
+    const seen = await set.label_rest.run({ dryRun: true }, context);
+    expect(sent).toMatchObject([{ examples: [{ file: { name: "a.png" }, boxes: [{ classId: "2", x0: 10, y0: 20, x1: 40, y1: 60 }] }], images: [{ name: "a.png" }] }]);
+    // The box that was drawn is not added again.
+    expect(seen).toMatchObject({ applied: false, examples: 1, added: 2, byClass: { 2: 2, 3: 1 }, unclear: [{ x0: 100 }], unboxed: [{ x0: 150 }], next: expect.stringContaining("without dryRun") });
+    expect(edits).toEqual([]);
+    expect(await set.label_rest.run({}, context)).toMatchObject({ applied: true, added: 2, next: expect.stringContaining("unclear and unboxed first") });
+    expect(edits).toEqual(["boxes 60,100", "edit"]);
+    expect(await codeOf(tools({ boxes: [] }).label_rest.run({}, context))).toBe("invalid_args");
+    expect(await codeOf(tools({ findRest: async () => null }).label_rest.run({}, context))).toBe("failed");
   });
 
   it("applies a layout at a point or where it was saved, and saves layouts", async () => {

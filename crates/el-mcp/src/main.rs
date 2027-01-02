@@ -37,9 +37,9 @@ Images often hold thousands of boxes, so long lists come in pages: get_boxes, ru
 and apply_layout take offset/limit and always return the totals (limit 0 returns counts only). Prefer counts over listing every box, and \
 numbers over images for review. Use one annotationIds sheet for flagged boxes. For new visual labels without known coordinates, \
 capture the needed view or region even if there are no boxes yet. Verify edits through numeric results.\n\n\
-Typical flow: find_similar from one good box (or run_template_matching / apply_layout) to add boxes -> run_refine with dryRun \
+Typical flow: label_rest from 2 boxes of every class (for a single class or look, find_similar from one good box) (or run_template_matching / apply_layout) to add boxes -> run_refine with dryRun \
 to see what would move, then without dryRun (pass the returned annotationIds as the scope) -> review_queue, then one capture_view \
-sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To label a whole folder from a few images the person confirmed, use auto_label_folder first, do what next in its answer says, and work by hand only on what it hands over. When no image is confirmed yet, label one typical image that shows every class: capture_view, add_boxes for every object you see, then run_refine over all of them (boxes drawn by eye are a few pixels off, and the whole folder copies what the example shows), save, and ask the person to correct it and press Mark reviewed. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
+sheet (annotationIds) of the flagged boxes -> approve or update_boxes -> save -> set_review_status. analyze_boxes checks sizes, rows/columns and missing positions in numbers after any of these steps. Act on many boxes with where (class, size, region) rather than id lists; arrange_boxes aligns rows and columns as the Arrange buttons do; refine_profile explains a flagged box side by side. To label a whole folder from a few images the person confirmed, use auto_label_folder first, do what next in its answer says, and work by hand only on what it hands over. When no image is confirmed yet, label one typical image that shows every class: capture_view, add_boxes for only 2 clear, whole objects of every class (not every object), run_refine (boxes drawn by eye are a few pixels off, and everything after copies them), then label_rest, which adds the others of all classes at once, save, and ask the person to correct it and press Mark reviewed. To reuse a placement: save_layout, then save_template_preset (stored in the Agent folder), check it with run_template_matching (distinctiveness.margin), and run it over the folder with run_template_matching_folder (dry run first); copy_boxes copies boxes to images that hold the same layout, detect_boxes offers a loaded model's detections as boxes. Before run_reclass, read reclassRule from \
 get_refine_settings and try dryRun first. For a whole folder, judge by numbers rather than captures: dry-run refine_folder / \
 reclass_folder on a sample (sample: 20), read the summary (flagged share, shift and confidence spreads, outliers), capture only \
 the outliers, adjust, and write the accepted result with its resultId. When the person has reference labels (a folder of \
@@ -874,6 +874,13 @@ struct TemplateRunArgs {
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+struct LabelRestArgs {
+    #[schemars(description = "Only count what would be added (default false)")]
+    dry_run: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 struct FindSimilarArgs {
     #[schemars(description = "Use this box as the template (its class is the default class of the new boxes)")]
     annotation_id: Option<String>,
@@ -1222,7 +1229,7 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Returns an MCP PNG image block plus JSON for the viewport, an image-pixel region, a crop around annotationId, or a sheet (annotationIds; with refineResultId it outlines a Refine dry run over the boxes). layers hides boxes, tags or Refine marks (the bare image shows edges boxes would cover); viewSource says whether the Original or Processed image is shown. Use for new visual labels and review decisions that need pixels. Convert PNG pixel edges to original image pixel edges before editing: x = pngX * imageFromCapture.scaleX + imageFromCapture.offsetX, likewise for y. On a sheet, subtract the tile's cell.x/y first and use its imageFromCell scale and offsets. unchanged: true means the app omitted a duplicate PNG. Reuse an available PNG with the same captureId and the current mapping, or repeat once with force: true if the image is still needed. Use numeric results to verify edits.",
+        description = "Returns an MCP PNG image block plus JSON for the viewport, an image-pixel region, a crop around annotationId, or a sheet (annotationIds; with refineResultId it outlines a Refine dry run over the boxes). layers hides boxes, tags or Refine marks (the bare image shows edges boxes would cover); viewSource says whether the Original or Processed image is shown. Use for new visual labels and review decisions that need pixels. To label an image full of objects one capture is enough: find 2 clear objects of every class on it, add_boxes, run_refine, and label_rest adds the others. Convert PNG pixel edges to original image pixel edges before editing: x = pngX * imageFromCapture.scaleX + imageFromCapture.offsetX, likewise for y. On a sheet, subtract the tile's cell.x/y first and use its imageFromCell scale and offsets. unchanged: true means the app omitted a duplicate PNG. Reuse an available PNG with the same captureId and the current mapping, or repeat once with force: true if the image is still needed. Use numeric results to verify edits.",
         annotations(read_only_hint = true)
     )]
     async fn capture_view(
@@ -1239,7 +1246,7 @@ impl EasyLabeling {
 #[tool_router(router = edit_router)]
 impl EasyLabeling {
     #[tool(
-        description = "Add boxes to the current image using original image pixel edges (one undo step). Valid bounds are 0 <= x0 < x1 <= image width and 0 <= y0 < y1 <= image height. Convert capture PNG coordinates first. Returns annotationIds; the new boxes become the selection.",
+        description = "To label an image full of similar objects, do not draw them all: pass only 2 clear, whole objects of every class here (each look of a class counts as one: a tall and a wide one are two), run_refine, then label_rest, which adds all the others with their class. That is quicker and more exact than drawing by eye. Adds boxes to the current image using original image pixel edges (one undo step). Valid bounds are 0 <= x0 < x1 <= image width and 0 <= y0 < y1 <= image height. Convert capture PNG coordinates first. Returns annotationIds; the new boxes become the selection.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn add_boxes(
@@ -1576,7 +1583,21 @@ impl EasyLabeling {
     }
 
     #[tool(
-        description = "Find objects that look like one box (or an image region) on the current image with OpenCV template matching, as Template Matching Setup does (its defaults unless blur, mode, searchRegion, nmsIou or padding are given; templateImage cuts the template from another image). Returns candidates best first with scores: their spread, largestGap (the drop between true matches and background; run once with a low minScore such as 0.5 to see it) with suggestedMinScore, and coverage when expected is given. apply: true adds them as boxes (one undo step). Matches over existing boxes are skipped by default.",
+        description = "Label the rest of the current image in one call: the boxes already on it (2 clear, whole objects of every class are enough) are the examples, all classes are searched together, and every other object is added with its class and fitted edges, sizes and a slight tilt may differ (one undo step). Use this rather than one find_similar per class: it does not mix classes up. Run run_refine on boxes drawn by eye first. Returns counts per class, unclear (added, but another class fits nearly as well), unboxed (maybe an object, no box) and next, what to do now. For the other images of the folder use auto_label_folder once the person marked this one reviewed.",
+        annotations(read_only_hint = false, destructive_hint = false)
+    )]
+    async fn label_rest(
+        &self,
+        Parameters(args): Parameters<LabelRestArgs>,
+        meta: RequestMetaObject,
+        peer: Peer<RoleServer>,
+        ct: CancellationToken,
+    ) -> CallToolResult {
+        forward("label_rest", to_value(&args), (meta, peer, ct)).await
+    }
+
+    #[tool(
+        description = "For one class or one look (label_rest adds the rest of every class at once). Find objects that look like one box (or an image region) on the current image with OpenCV template matching, as Template Matching Setup does (its defaults unless blur, mode, searchRegion, nmsIou or padding are given; templateImage cuts the template from another image). Returns candidates best first with scores: their spread, largestGap (the drop between true matches and background; run once with a low minScore such as 0.5 to see it) with suggestedMinScore, and coverage when expected is given. apply: true adds them as boxes (one undo step). Matches over existing boxes are skipped by default.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn find_similar(
@@ -2073,6 +2094,7 @@ mod tests {
                 "get_regions",
                 "go_to_image",
                 "inference_status",
+                "label_rest",
                 "list_images",
                 "list_templates",
                 "load_model",

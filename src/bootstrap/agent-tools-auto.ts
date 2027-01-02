@@ -16,6 +16,8 @@ import type { LabelFilePlan, RuntimeFileSystem } from "./file-system-adapter.js"
 import { evenSample } from "../domain/refine/folder-summary.js";
 import { parseYoloRows } from "../domain/yolo/yolo.js";
 import { mergeDetectionLabels, serializeAutomationBoxes, type GeneratedDetectionBox } from "../features/automation/batch-labels.js";
+import { autoLabelNatively, type FoundBox } from "../features/automation/native-auto-label.js";
+import { overlap } from "../domain/automation/auto-label.js";
 import { intersectionOverUnion } from "../features/automation/matching-candidates.js";
 
 export interface AgentAutoToolDeps {
@@ -28,6 +30,8 @@ export interface AgentAutoToolDeps {
   /** The person's answer in a native dialog. */
   confirm(message: string): Promise<boolean>;
   afterEdit(): void;
+  /** Unit tests: stands in for the native search. */
+  findRest?: typeof autoLabelNatively;
   /** Folder runs: previewed label texts become a plan that is written with a backup (optional in unit tests). */
   fileSystem?: Pick<RuntimeFileSystem, "planDetectionLabelWrites" | "commitLabelFilePlan" | "readDetectionLabels" | "decodeImageForAutomation" | "saveLabels">;
 }
@@ -146,6 +150,44 @@ export function createAgentAutoTools(deps: AgentAutoToolDeps): Record<string, Ag
   };
 
   return {
+    /**
+     * The boxes drawn so far are the examples for the rest of the same image. All classes are searched together, so a
+     * place goes to the class that fits best, which one find_similar after the other cannot tell.
+     */
+    label_rest: {
+      changesApp: true,
+      async run(args, { signal }) {
+        imageSize();
+        const dryRun = optionalArg(args, "dryRun", "boolean") ?? false;
+        const drawn = deps.canvasController.raw.getObjects("rect").filter(isRectObject).map((rect) => {
+          const { classId, box } = boxById(ensureAnnotationId(rect));
+          return { classId, ...box };
+        });
+        if (!drawn.length) throw new AgentToolError("invalid_args", "No box on this image yet. Draw 2 clear objects of every class with add_boxes and run run_refine first.");
+        const file = state.session.currentImageFile;
+        const folder = await (deps.findRest ?? autoLabelNatively)({ examples: [{ file, boxes: drawn }], images: [file], signal });
+        const image = folder?.images[0];
+        if (!image) throw new AgentToolError("failed", "This image cannot be searched for every class at once (it takes 8-bit gray PNG and TIFF, and boxes that are not cut by the image border). Call find_similar with one box of each class instead.");
+        if (state.session.currentImageFile !== file) throw new AgentToolError("failed", "Another image was opened during the search. Nothing was added.");
+        const found = image.boxes.filter((box) => !drawn.some((known) => overlap(known, box) >= 0.3));
+        const applied = !dryRun && found.length > 0;
+        if (applied) {
+          deps.canvasController.raw.applyDetectionBoxes(found.map((box) => ({ classId: box.classId, x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 })), { replaceExisting: false });
+          deps.afterEdit();
+        }
+        const places = (boxes: readonly FoundBox[]) => boxes.slice(0, 20).map(({ classId, score, x0, y0, x1, y1 }) => ({ classId, score, x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1) }));
+        const byClass: Record<string, number> = {};
+        for (const box of [...drawn, ...found]) byClass[box.classId] = (byClass[box.classId] ?? 0) + 1;
+        // Boxed all the same, but another class fits nearly as well; and places without a box that may hold an object.
+        const unclear = places(found.filter((box) => box.unclear));
+        const unboxed = places(image.unboxed);
+        return {
+          applied, examples: drawn.length, added: found.length, byClass, unclear, unboxed,
+          next: !applied && found.length ? "Nothing was added yet: call label_rest again without dryRun."
+            : `The edges are fitted already: no run_refine, analyze_boxes or get_boxes. Look at one capture_view${unclear.length || unboxed.length ? ", at the places in unclear and unboxed first (fix a class with update_boxes, add a box with add_boxes where you are sure)" : ""}. If a class or look has no box at all, draw 2 of it and call label_rest again. Then save and ask the person to check the image and press Mark reviewed.`
+        };
+      }
+    },
     find_similar: {
       changesApp: true,
       async run(args) {

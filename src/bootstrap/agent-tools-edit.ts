@@ -29,6 +29,9 @@ const UNDO_LIMIT = 50;
 
 export interface PixelBox { x0: number; y0: number; x1: number; y1: number }
 
+/** With at most this many boxes an image counts as only begun. */
+const BEGUN_BOXES = 20;
+
 /** Checks one box against the image: finite, x0 < x1, y0 < y1, inside [0, width] x [0, height]. */
 export function checkBox(box: PixelBox, size: { width: number; height: number }, label: string): PixelBox {
   const values = [box.x0, box.y0, box.x1, box.y1];
@@ -173,7 +176,9 @@ export function createAgentEditTools(deps: AgentEditToolDeps): Record<string, Ag
       });
       const replace = optionalArg(args, "replaceExisting", "boolean") ?? false;
       const applied = raw().applyDetectionBoxes(boxes, { replaceExisting: replace });
-      return edited({ annotationIds: applied.annotationIds });
+      // Small models go on class by class from here unless the answer names the shorter way.
+      const begun = !replace && raw().getObjects("rect").filter(isRectObject).length <= BEGUN_BOXES;
+      return edited({ annotationIds: applied.annotationIds, ...(begun ? { next: "Are there more objects like these? Do not draw them and do not search class by class: run_refine, then label_rest once adds the rest of every class." } : {}) });
     }
   };
 

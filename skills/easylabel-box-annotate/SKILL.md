@@ -2,7 +2,7 @@
 name: easylabel-box-annotate
 description: Easy Labeling 앱의 현재 이미지에 Detection(YOLO) 박스를 새로 만들거나, 빠진 박스를 채우거나, 중복·잘못된 박스를 고칠 때 사용한다. 한 장 단위 작업이며, 폴더 전체 변경은 easylabel-folder-batch를 쓴다.
 metadata:
-  tool-version: 3.23.0
+  tool-version: 3.24.0
   permission: W1
 ---
 
@@ -23,7 +23,7 @@ metadata:
 - Easy Labeling 데스크톱 앱이 켜져 있고 MCP 서버(`easy-labeling-mcp.exe`)가 연결돼 있다. 웹 버전에는 MCP가 없다.
 - `app_state`를 먼저 호출한다.
   - `versionWarning`이 있으면 앱과 MCP 서버의 릴리스가 다르다는 것을 사람에게 알린다.
-  - 이 Skill은 3.17.0 기준이다. 이 Skill에 적힌 툴이 없으면 진행하지 말고 버전 차이를 보고한다.
+  - 이 Skill은 3.24.0 기준이다. 이 Skill에 적힌 툴이 없으면 진행하지 말고 버전 차이를 보고한다.
 - 작업할 폴더가 열려 있다. 열려 있지 않으면 `open_folder`를 호출한다(사람이 승인 창에서 허락해야 한다).
 - 워크플로가 Detection이 아니면 `set_workflow` "detection"을 호출한다.
 - `get_classes`로 클래스 id와 이름을 확인한다. 클래스 번호의 의미는 데이터셋마다 다르다. 어떤 클래스가 무엇인지 모르면 추측하지 말고 사람에게 묻는다.
@@ -34,7 +34,10 @@ metadata:
 2. 현재 상태를 개수로 파악한다 — 호출: `get_boxes`(`limit: 0`이면 개수만 온다), `analyze_boxes`
    - 이미지 한 장에 박스가 수백~수천 개다. 전체 목록을 읽지 말고 개수, 이상치, 빠진 자리부터 본다.
 3. 박스 초안을 만든다. 아래 중 하나를 고른다.
-   - 좋은 박스가 하나 있을 때: `find_similar`. 미리보기를 보고 `resultId`로 적용한다.
+   - 물체가 많을 때(대부분 여기에 해당한다): CLASS마다 또렷하고 잘리지 않은 물체 2개씩만 `add_boxes`로 그린 뒤 `run_refine`을 하고 `label_rest`를 한 번 부른다. 나머지 모든 CLASS를 함께 찾아 넣는다. 한 CLASS 안에 모양이 다른 것(가로형, 세로형)이 있으면 모양마다 2개씩 그린다. 결과의 `next`를 따른다.
+     - 물체를 눈으로 전부 그리지 않는다. CLASS마다 `find_similar`를 따로 부르지도 않는다. 닮은 CLASS를 서로 바꿔 넣고, 크기가 다르면 빠뜨린다.
+     - `unclear`(CLASS가 애매한 박스)와 `unboxed`(물체일지 모르는 빈 자리)만 그림으로 본다.
+   - 한 CLASS나 한 모양만 더 찾을 때: `find_similar`. 미리보기를 보고 `resultId`로 적용한다.
      - 먼저 `minScore: 0.5`로 미리 보고 `scores.largestGap`과 `suggestedMinScore`로 임계값을 정한다.
      - `hitLimit: true`이면 `maxMatches`를 올려 다시 실행한다.
    - 저장된 템플릿이나 레이아웃이 있을 때: `list_templates`를 본 뒤 `run_template_matching`이나 `apply_layout`을 쓴다.

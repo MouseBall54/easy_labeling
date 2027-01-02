@@ -2,7 +2,7 @@
 name: easylabel-folder-batch
 description: Easy Labeling에서 열린 폴더의 모든(또는 여러) 이미지의 라벨 파일을 한꺼번에 만들거나 바꿀 때 사용한다. 사람이 확인한 이미지를 예시로 한 폴더 자동 라벨링, 폴더 Refine, 폴더 Reclass, 클래스 번호 재매핑, 이미지 밖 박스 정리, 템플릿 매칭 배치, 박스 복사, 모든 이미지 추론이 해당한다. 반드시 sample dry run 요약을 사람에게 보고하고 승인을 받은 뒤 적용한다.
 metadata:
-  tool-version: 3.23.0
+  tool-version: 3.24.0
   permission: W2
 ---
 
@@ -33,7 +33,7 @@ metadata:
 - 엔진 차이: 데스크톱 앱의 `refine_folder`는 8-bit 그레이 TIFF와 PNG를 Rust 배치로, JPEG 등 나머지 이미지는 TS 경로로 한 장씩 처리한다. 라벨 쓰기와 백업은 Rust가 한 번에 처리하고, 실패하거나 멈추면 파일을 원래대로 돌린다.
 
 ## 폴더 자동 라벨링 (`auto_label_folder`)
-1. `list_images`에서 사람이 확인한 이미지(`review: "reviewed"`이고 `agentVerdict`가 없음)를 찾는다. 없으면 모든 CLASS가 나오는 대표 이미지 한 장을 직접 라벨링한다: `capture_view`로 보고 `add_boxes`로 전부 그린 뒤 `run_refine`으로 경계를 맞추고(눈으로 그린 박스는 몇 px 어긋나고, 예시의 어긋남은 폴더 전체로 번진다) `save`한다. 그다음 사람에게 박스와 CLASS를 확인해 `Mark reviewed`를 눌러 달라고 한다. 에이전트가 대신 표시한 것은 예시로 쓰이지 않는다.
+1. `list_images`에서 사람이 확인한 이미지(`review: "reviewed"`이고 `agentVerdict`가 없음)를 찾는다. 없으면 모든 CLASS가 나오는 대표 이미지 한 장을 직접 라벨링한다: `capture_view`로 보고 CLASS마다 또렷한 물체 2개씩만 `add_boxes`로 그린 뒤 `run_refine`으로 경계를 맞추고(눈으로 그린 박스는 몇 px 어긋나고, 그 어긋남은 나머지로 번진다) `label_rest`로 나머지를 채워 `save`한다. 그다음 사람에게 박스와 CLASS를 확인해 `Mark reviewed`를 눌러 달라고 한다. 에이전트가 대신 표시한 것은 예시로 쓰이지 않는다.
 2. 미리 본다. 호출: `auto_label_folder`(폴더가 크면 `sample: 20` 먼저)
    - `next`: 지금 숫자에 맞는 다음 할 일이 적혀 있다. 그대로 따른다.
    - `onExamples`: `found`나 `edgesWithin2px`가 `boxes`보다 많이 적으면 멈추고 더 뚜렷한 예시를 부탁한다.

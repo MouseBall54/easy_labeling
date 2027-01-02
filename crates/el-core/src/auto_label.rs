@@ -707,6 +707,9 @@ fn run(examples: &[FolderExample], images: &[PathBuf], cancelled: impl Fn() -> b
     let cut_boxes = |image: &Image, example: &FolderExample| example.boxes.iter().any(|(_, rect)| !rect.inside(image, TOUCHING));
     let at_border = if opened.iter().zip(examples).any(|(image, example)| cut_boxes(image, example)) {
         AtBorder::Labelled
+    } else if examples.iter().any(|example| images.contains(&example.path)) {
+        // An example that is searched itself is only begun: what it does not show yet says nothing.
+        AtBorder::NotShown
     } else if seen.iter().any(|places| places.iter().any(|place| place.cut && place.score >= gap(places).0 - CUT_DOUBT)) {
         AtBorder::LeftOut
     } else {
@@ -816,5 +819,25 @@ mod tests {
         let found = judge((0..10).map(|i| place(i as f32 * 30.0, 0.9 - i as f32 * 0.04, 0.3, false)).collect(), AtBorder::NotShown);
         assert!(!found.clear && !found.unboxed.is_empty());
         assert!(find(&picture(&[], 3), &[]).is_empty());
+    }
+    #[test]
+    fn boxes_what_the_border_cuts_when_the_example_is_only_begun() {
+        let truth = [
+            (0, square(70.0, 30.0, 30.0)),
+            (0, square(300.0, 120.0, 30.0)),
+            (1, square(180.0, 40.0, 30.0)),
+            (1, square(90.0, 200.0, 30.0)),
+            (1, square(-10.0, 100.0, 30.0)),
+        ];
+        let path = std::env::temp_dir().join(format!("el-begun-{}.png", std::process::id()));
+        let image = picture(&truth, 2);
+        let mut encoder = png::Encoder::new(std::fs::File::create(&path).unwrap(), 400, 300);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.write_header().unwrap().write_image_data(&image.data.iter().map(|value| *value as u8).collect::<Vec<_>>()).unwrap();
+        // Two boxes drawn, the same image searched: the cut one is missing because nobody got to it, not on purpose.
+        let begun = FolderExample { path: path.clone(), boxes: vec![truth[0], truth[2]] };
+        let folder = label_folder(&[begun], std::slice::from_ref(&path), || false, || ()).expect("searched");
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!((folder.at_border, folder.images[0].as_ref().unwrap().found.boxes.len()), (AtBorder::NotShown, 5));
     }
 }

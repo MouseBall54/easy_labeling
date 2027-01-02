@@ -283,7 +283,7 @@ test("an MCP agent reads, navigates and captures the open app", async () => {
   try {
     expect(await mcp.tools()).toEqual([
       "add_boxes", "analyze_boxes", "analyze_masks", "app_state", "apply_layout", "approve", "arrange_boxes", "auto_label_folder", "boxes_to_masks", "capture_view", "clean_masks", "clean_out_of_bounds", "compare_labels", "compare_masks", "copy_boxes", "create_class_file", "delete_boxes", "detect_boxes", "edit_regions", "find_similar", "get_boxes", "get_classes",
-      "get_refine_settings", "get_regions", "go_to_image", "inference_status", "list_images", "list_templates", "load_model", "open_folder", "paint_mask", "read_labels",
+      "get_refine_settings", "get_regions", "go_to_image", "inference_status", "label_rest", "list_images", "list_templates", "load_model", "open_folder", "paint_mask", "read_labels",
       "reclass_folder", "redo", "refine_folder", "refine_profile", "remap_classes", "review_folder", "review_queue", "run_inference",
       "run_reclass", "run_refine", "run_template_matching", "run_template_matching_folder", "save", "save_layout", "save_template_preset", "segment_ai", "select_boxes", "set_review_status", "set_workflow", "undo", "update_boxes"
     ]);
@@ -627,6 +627,29 @@ test("an MCP agent runs Refine, review and folder-wide changes the person allows
     const refinedRows = (await readFile(path.join(dataset, "label/b.txt"), "utf8")).trim().split(/\r?\n/);
     const width = Number(refinedRows[0].split(" ")[3]) * SEM_SIZE.width;
     expect(width).toBeLessThan(loose(0, 0).x1 - loose(0, 0).x0 - 4);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test("an MCP agent draws two boxes and label_rest adds every other object of the image", async () => {
+  test.setTimeout(30_000);
+  const { width, height } = SEM_SIZE;
+  const { page, mcp, dataset, errors, close } = await openAgentApp({
+    dataset: async (folder) => { await writeFile(path.join(folder, "a.png"), grayPng(width, height, 3)); }
+  });
+  try {
+    json(await mcp.call("open_folder", { path: dataset }));
+    await expect.poll(() => testApi<string>(page, "api.getCurrentImageName()")).toBe("a.png");
+    expect(textOf(await mcp.call("label_rest"))).toMatch(/^invalid_args: No box/);
+    const drawn = json(await mcp.call("add_boxes", { boxes: [[13, 10], [141, 106]].map(([x0, y0]) => ({ classId: "0", x0, y0, x1: x0! + 39, y1: y0! + 30 })) }));
+    expect(drawn.next).toContain("label_rest");
+    expect(json(await mcp.call("label_rest", { dryRun: true }))).toMatchObject({ applied: false, added: 62 });
+    expect(json(await mcp.call("label_rest"))).toMatchObject({ applied: true, examples: 2, added: 62, byClass: { 0: 64 }, unclear: [], unboxed: [] });
+    expect(json(await mcp.call("get_boxes", { limit: 0 })).total).toBe(64);
+    json(await mcp.call("undo"));
+    expect(json(await mcp.call("get_boxes", { limit: 0 })).total).toBe(2);
     expect(errors).toEqual([]);
   } finally {
     await close();
